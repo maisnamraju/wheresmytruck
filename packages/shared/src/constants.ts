@@ -1,0 +1,98 @@
+export const UserRole = {
+  FFI_ADMIN: 'ffi_admin',
+  FFI_PLANNER: 'ffi_planner',
+  VENDOR_PLANNER: 'vendor_planner',
+  DRIVER: 'driver',
+  KRANI: 'krani',
+} as const;
+export type UserRole = (typeof UserRole)[keyof typeof UserRole];
+
+export const OrganizationType = {
+  SHIPPER: 'shipper',
+  TRANSPORTER: 'transporter',
+} as const;
+export type OrganizationType = (typeof OrganizationType)[keyof typeof OrganizationType];
+
+export const OrderCategory = {
+  GT_LAND: 'GT_LAND',
+  GT_SEA: 'GT_SEA',
+  MT: 'MT',
+  STO: 'STO',
+} as const;
+export type OrderCategory = (typeof OrderCategory)[keyof typeof OrderCategory];
+
+export const AllocationStatus = {
+  PENDING: 'pending',
+  CONFIRMED: 'confirmed',
+  NOT_CONFIRMED: 'not_confirmed',
+  EXPIRED: 'expired',
+} as const;
+export type AllocationStatus = (typeof AllocationStatus)[keyof typeof AllocationStatus];
+
+export const ConfirmationStatus = {
+  CONFIRMED: 'confirmed',
+  NOT_CONFIRMED: 'not_confirmed',
+} as const;
+export type ConfirmationStatus = (typeof ConfirmationStatus)[keyof typeof ConfirmationStatus];
+
+export const DeliveryStatus = {
+  PLANNED: 'planned',
+  ENTRANCE_MDC: 'entrance_mdc',
+  STUFFING_START: 'stuffing_start',
+  STUFFING_FINISH: 'stuffing_finish',
+  EXIT_MDC: 'exit_mdc',
+  ARRIVAL_DESTINATION: 'arrival_destination',
+  UNLOADING_START: 'unloading_start',
+  UNLOADING_FINISH: 'unloading_finish',
+  COMPLETED: 'completed',
+} as const;
+export type DeliveryStatus = (typeof DeliveryStatus)[keyof typeof DeliveryStatus];
+
+export const TripStatus = {
+  PLANNED: 'planned',
+  IN_TRANSIT: 'in_transit',
+  ARRIVED: 'arrived',
+  COMPLETED: 'completed',
+  CANCELLED: 'cancelled',
+} as const;
+export type TripStatus = (typeof TripStatus)[keyof typeof TripStatus];
+
+export const PodStatus = {
+  SUBMITTED: 'submitted',
+  VERIFIED: 'verified',
+  REJECTED: 'rejected',
+} as const;
+export type PodStatus = (typeof PodStatus)[keyof typeof PodStatus];
+
+export const CostClaimType = {
+  OVERNIGHT: 'overnight',
+  TOLL: 'toll',
+  OTHER: 'other',
+} as const;
+export type CostClaimType = (typeof CostClaimType)[keyof typeof CostClaimType];
+
+export const CostClaimStatus = {
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+} as const;
+export type CostClaimStatus = (typeof CostClaimStatus)[keyof typeof CostClaimStatus];
+
+export const VALID_TRANSITIONS: Record<DeliveryStatus, readonly DeliveryStatus[]> = {
+  [DeliveryStatus.PLANNED]: [DeliveryStatus.ENTRANCE_MDC],
+  [DeliveryStatus.ENTRANCE_MDC]: [DeliveryStatus.STUFFING_START],
+  [DeliveryStatus.STUFFING_START]: [DeliveryStatus.STUFFING_FINISH],
+  [DeliveryStatus.STUFFING_FINISH]: [DeliveryStatus.EXIT_MDC],
+  [DeliveryStatus.EXIT_MDC]: [DeliveryStatus.ARRIVAL_DESTINATION],
+  [DeliveryStatus.ARRIVAL_DESTINATION]: [DeliveryStatus.UNLOADING_START],
+  [DeliveryStatus.UNLOADING_START]: [DeliveryStatus.UNLOADING_FINISH],
+  [DeliveryStatus.UNLOADING_FINISH]: [DeliveryStatus.COMPLETED],
+  [DeliveryStatus.COMPLETED]: [],
+} as const;
+
+export const S3_BUCKETS = {
+  podDocuments: 'pod-documents',
+  truckPhotos: 'truck-photos',
+  driverDocs: 'driver-docs',
+  exports: 'exports',
+} as const;

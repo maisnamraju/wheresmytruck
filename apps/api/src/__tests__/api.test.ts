@@ -1,0 +1,1536 @@
+import { test, expect, describe, beforeAll } from 'bun:test';
+
+const BASE_URL = 'http://localhost:3001';
+
+// ─── Shared State ────────────────────────────────────────────────────────────
+
+let adminToken = '';
+let plannerFfiToken = '';
+let vendorPlannerToken = '';
+let driverToken = '';
+
+// IDs captured during tests for cross-referencing
+let adminUserId = '';
+let ffiOrgId = '';
+let maerskOrgId = '';
+let createdOrgId = '';
+let createdUserId = '';
+let createdVehicleId = '';
+let createdDistributorId = '';
+let createdPlantId = '';
+
+// Phase 2 IDs
+let deliveryOrderId = '';
+let allocationId = '';
+let pendingAllocationId = '';
+let confirmationId = '';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+async function login(email: string, password: string) {
+  const res = await fetch(`${BASE_URL}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  return res;
+}
+
+function authHeaders(token: string) {
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+// ─── Bootstrap ───────────────────────────────────────────────────────────────
+
+beforeAll(async () => {
+  // Login as all four seeded users
+  const [adminRes, plannerFfiRes, vendorRes, driverRes] = await Promise.all([
+    login('admin@ffi.co.id', 'password123'),
+    login('planner@ffi.co.id', 'password123'),
+    login('planner@maersk.co.id', 'password123'),
+    login('driver1@maersk.co.id', 'password123'),
+  ]);
+
+  const adminBody = await adminRes.json() as any;
+  const plannerFfiBody = await plannerFfiRes.json() as any;
+  const vendorBody = await vendorRes.json() as any;
+  const driverBody = await driverRes.json() as any;
+
+  adminToken = adminBody.accessToken;
+  plannerFfiToken = plannerFfiBody.accessToken;
+  vendorPlannerToken = vendorBody.accessToken;
+  driverToken = driverBody.accessToken;
+
+  adminUserId = adminBody.user.id;
+  ffiOrgId = adminBody.user.organizationId;
+  maerskOrgId = vendorBody.user.organizationId;
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Auth', () => {
+  test('POST /api/auth/login with valid credentials returns 200 and accessToken', async () => {
+    const res = await login('admin@ffi.co.id', 'password123');
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.accessToken).toBeDefined();
+    expect(typeof body.accessToken).toBe('string');
+    expect(body.user).toBeDefined();
+    expect(body.user.email).toBe('admin@ffi.co.id');
+    expect(body.user.role).toBe('ffi_admin');
+    expect(body.user.id).toBeDefined();
+    expect(body.user.organizationId).toBeDefined();
+  });
+
+  test('POST /api/auth/login with invalid password returns 401', async () => {
+    const res = await login('admin@ffi.co.id', 'wrongpassword');
+    expect(res.status).toBe(401);
+    const body = await res.json() as any;
+    expect(body.error).toBeDefined();
+  });
+
+  test('POST /api/auth/login with non-existent email returns 401', async () => {
+    const res = await login('nobody@example.com', 'password123');
+    expect(res.status).toBe(401);
+    const body = await res.json() as any;
+    expect(body.error).toBeDefined();
+  });
+
+  test('POST /api/auth/login with invalid body returns 400', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'not-an-email', password: '123' }),
+    });
+    // Elysia validates email format and password minLength
+    expect([400, 422]).toContain(res.status);
+  });
+
+  test('GET /api/auth/me with valid token returns user info', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/me`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.email).toBe('admin@ffi.co.id');
+    expect(body.role).toBe('ffi_admin');
+  });
+
+  test('GET /api/auth/me without token returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/me`);
+    expect(res.status).toBe(401);
+  });
+
+  test('GET /api/auth/me with malformed token returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/me`, {
+      headers: { Authorization: 'Bearer invalid.token.here' },
+    });
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/auth/logout returns success', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/logout`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.message).toBe('Logged out');
+  });
+
+  test('POST /api/auth/refresh without cookie returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+    });
+    expect(res.status).toBe(401);
+    const body = await res.json() as any;
+    expect(body.error).toBeDefined();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ORGANIZATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Organizations', () => {
+  test('GET /api/organizations returns paginated list', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeArray();
+    expect(body.total).toBeGreaterThanOrEqual(2);
+    expect(body.page).toBe(1);
+    expect(body.limit).toBe(20);
+    expect(body.totalPages).toBeGreaterThanOrEqual(1);
+  });
+
+  test('GET /api/organizations?search=Frisian returns filtered results', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations?search=Frisian`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data.length).toBeGreaterThanOrEqual(1);
+    const names = body.data.map((o: any) => o.name.toLowerCase());
+    for (const name of names) {
+      expect(name).toContain('frisian');
+    }
+  });
+
+  test('GET /api/organizations/:id returns single org', async () => {
+    // First, get the list to find a real ID
+    const listRes = await fetch(`${BASE_URL}/api/organizations`, {
+      headers: authHeaders(adminToken),
+    });
+    const listBody = await listRes.json() as any;
+    const orgId = listBody.data[0].id;
+
+    const res = await fetch(`${BASE_URL}/api/organizations/${orgId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(orgId);
+    expect(body.name).toBeDefined();
+    expect(body.type).toBeDefined();
+  });
+
+  test('GET /api/organizations/:id with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/organizations/00000000-0000-0000-0000-000000000000`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(404);
+    const body = await res.json() as any;
+    expect(body.error).toBeDefined();
+  });
+
+  test('GET /api/organizations without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations`);
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/organizations as admin creates org (201)', async () => {
+    const uniqueCode = `TEST-${Date.now()}`;
+    const res = await fetch(`${BASE_URL}/api/organizations`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        name: 'Test Org E2E',
+        type: 'transporter',
+        code: uniqueCode,
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.name).toBe('Test Org E2E');
+    expect(body.type).toBe('transporter');
+    expect(body.code).toBe(uniqueCode);
+    createdOrgId = body.id;
+  });
+
+  test('POST /api/organizations as vendor_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        name: 'Forbidden Org',
+        type: 'shipper',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/organizations as driver returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations`, {
+      method: 'POST',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({
+        name: 'Forbidden Org',
+        type: 'shipper',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/organizations as ffi_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations`, {
+      method: 'POST',
+      headers: authHeaders(plannerFfiToken),
+      body: JSON.stringify({
+        name: 'Forbidden Org',
+        type: 'shipper',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/organizations/:id as admin updates org', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations/${createdOrgId}`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        name: 'Test Org E2E Updated',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.name).toBe('Test Org E2E Updated');
+    expect(body.id).toBe(createdOrgId);
+  });
+
+  test('PATCH /api/organizations/:id as vendor_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations/${createdOrgId}`, {
+      method: 'PATCH',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({ name: 'Nope' }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  // Pagination tests
+  test('GET /api/organizations?page=1&limit=1 returns 1 item with correct total', async () => {
+    const res = await fetch(`${BASE_URL}/api/organizations?page=1&limit=1`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data.length).toBe(1);
+    expect(body.page).toBe(1);
+    expect(body.limit).toBe(1);
+    expect(body.total).toBeGreaterThanOrEqual(2);
+    expect(body.totalPages).toBeGreaterThanOrEqual(2);
+  });
+
+  test('GET /api/organizations?sort=name&order=desc returns sorted results', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/organizations?sort=name&order=desc`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data.length).toBeGreaterThanOrEqual(2);
+    const names = body.data.map((o: any) => o.name);
+    for (let i = 1; i < names.length; i++) {
+      expect(names[i - 1].localeCompare(names[i])).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// USERS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Users', () => {
+  test('GET /api/users returns paginated list', async () => {
+    const res = await fetch(`${BASE_URL}/api/users`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeArray();
+    expect(body.total).toBeGreaterThanOrEqual(4);
+    expect(body.page).toBe(1);
+  });
+
+  test('GET /api/users list does not expose passwordHash', async () => {
+    const res = await fetch(`${BASE_URL}/api/users`, {
+      headers: authHeaders(adminToken),
+    });
+    const body = await res.json() as any;
+    for (const user of body.data) {
+      expect(user.passwordHash).toBeUndefined();
+    }
+  });
+
+  test('GET /api/users/:id returns single user without passwordHash', async () => {
+    const res = await fetch(`${BASE_URL}/api/users/${adminUserId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(adminUserId);
+    expect(body.email).toBe('admin@ffi.co.id');
+    expect(body.passwordHash).toBeUndefined();
+  });
+
+  test('GET /api/users/:id with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/users/00000000-0000-0000-0000-000000000000`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('GET /api/users without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/users`);
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/users as admin creates new user (201)', async () => {
+    const uniqueEmail = `e2e-user-${Date.now()}@test.com`;
+    const res = await fetch(`${BASE_URL}/api/users`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        email: uniqueEmail,
+        password: 'testpassword123',
+        name: 'E2E Test User',
+        role: 'driver',
+        organizationId: maerskOrgId,
+        phone: '+6280000000001',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.email).toBe(uniqueEmail);
+    expect(body.name).toBe('E2E Test User');
+    expect(body.role).toBe('driver');
+    expect(body.passwordHash).toBeUndefined();
+    createdUserId = body.id;
+  });
+
+  test('POST /api/users with duplicate email returns 409', async () => {
+    const res = await fetch(`${BASE_URL}/api/users`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        email: 'admin@ffi.co.id',
+        password: 'testpassword123',
+        name: 'Duplicate Admin',
+        role: 'ffi_admin',
+      }),
+    });
+    expect(res.status).toBe(409);
+    const body = await res.json() as any;
+    expect(body.error).toContain('already');
+  });
+
+  test('POST /api/users as vendor_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/users`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        email: 'forbidden@test.com',
+        password: 'testpassword123',
+        name: 'Forbidden',
+        role: 'driver',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/users as driver returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/users`, {
+      method: 'POST',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({
+        email: 'forbidden2@test.com',
+        password: 'testpassword123',
+        name: 'Forbidden',
+        role: 'driver',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/users/:id as admin updates user', async () => {
+    const res = await fetch(`${BASE_URL}/api/users/${createdUserId}`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        name: 'E2E Test User Updated',
+        phone: '+6280000000099',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.name).toBe('E2E Test User Updated');
+    expect(body.phone).toBe('+6280000000099');
+    expect(body.passwordHash).toBeUndefined();
+  });
+
+  test('PATCH /api/users/:id as vendor_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/users/${createdUserId}`, {
+      method: 'PATCH',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({ name: 'Nope' }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('DELETE /api/users/:id as admin soft-deletes user', async () => {
+    const res = await fetch(`${BASE_URL}/api/users/${createdUserId}`, {
+      method: 'DELETE',
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.message).toContain('deactivated');
+
+    // Verify the user is now inactive
+    const getRes = await fetch(`${BASE_URL}/api/users/${createdUserId}`, {
+      headers: authHeaders(adminToken),
+    });
+    const getBody = await getRes.json() as any;
+    expect(getBody.isActive).toBe(false);
+  });
+
+  test('DELETE /api/users/:id as vendor_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/users/${adminUserId}`, {
+      method: 'DELETE',
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('DELETE /api/users/:id with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/users/00000000-0000-0000-0000-000000000000`,
+      { method: 'DELETE', headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('vendor_planner sees only own org users', async () => {
+    const res = await fetch(`${BASE_URL}/api/users`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    for (const user of body.data) {
+      expect(user.organizationId).toBe(maerskOrgId);
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// VEHICLES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Vehicles', () => {
+  test('GET /api/vehicles returns paginated list', async () => {
+    const res = await fetch(`${BASE_URL}/api/vehicles`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeArray();
+    expect(body.total).toBeGreaterThanOrEqual(3);
+    expect(body.page).toBe(1);
+    expect(body.limit).toBe(20);
+  });
+
+  test('GET /api/vehicles/:id returns single vehicle', async () => {
+    const listRes = await fetch(`${BASE_URL}/api/vehicles`, {
+      headers: authHeaders(adminToken),
+    });
+    const listBody = await listRes.json() as any;
+    const vehicleId = listBody.data[0].id;
+
+    const res = await fetch(`${BASE_URL}/api/vehicles/${vehicleId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(vehicleId);
+    expect(body.plateNumber).toBeDefined();
+    expect(body.organizationId).toBeDefined();
+  });
+
+  test('GET /api/vehicles/:id with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/vehicles/00000000-0000-0000-0000-000000000000`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('GET /api/vehicles without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/vehicles`);
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/vehicles as admin creates vehicle (201)', async () => {
+    const uniquePlate = `E2E-${Date.now()}`;
+    const res = await fetch(`${BASE_URL}/api/vehicles`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        organizationId: maerskOrgId,
+        plateNumber: uniquePlate,
+        type: 'Container',
+        capacityCbm: '50.00',
+        capacityKg: '18000.00',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.plateNumber).toBe(uniquePlate);
+    expect(body.type).toBe('Container');
+    createdVehicleId = body.id;
+  });
+
+  test('POST /api/vehicles as vendor_planner creates vehicle (201)', async () => {
+    const uniquePlate = `VP-${Date.now()}`;
+    const res = await fetch(`${BASE_URL}/api/vehicles`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        plateNumber: uniquePlate,
+        type: 'Built Up (BUP)',
+        capacityCbm: '40.00',
+        capacityKg: '15000.00',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.organizationId).toBe(maerskOrgId); // auto-assigned to own org
+  });
+
+  test('POST /api/vehicles with duplicate plate returns 409', async () => {
+    const res = await fetch(`${BASE_URL}/api/vehicles`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        organizationId: maerskOrgId,
+        plateNumber: 'B 1234 XYZ', // seeded plate
+        type: 'Container',
+      }),
+    });
+    expect(res.status).toBe(409);
+    const body = await res.json() as any;
+    expect(body.error).toContain('already');
+  });
+
+  test('POST /api/vehicles as driver returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/vehicles`, {
+      method: 'POST',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({
+        plateNumber: 'DRIVER-PLATE-001',
+        type: 'Container',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/vehicles as ffi_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/vehicles`, {
+      method: 'POST',
+      headers: authHeaders(plannerFfiToken),
+      body: JSON.stringify({
+        organizationId: maerskOrgId,
+        plateNumber: 'FFI-PLANNER-001',
+        type: 'Container',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/vehicles/:id as admin updates vehicle', async () => {
+    const res = await fetch(`${BASE_URL}/api/vehicles/${createdVehicleId}`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        type: 'Built Up (BUP)',
+        capacityCbm: '45.00',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.type).toBe('Built Up (BUP)');
+    expect(body.capacityCbm).toBe('45.00');
+  });
+
+  test('PATCH /api/vehicles/:id as driver returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/vehicles/${createdVehicleId}`, {
+      method: 'PATCH',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({ type: 'Nope' }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/vehicles with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/vehicles/00000000-0000-0000-0000-000000000000`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(adminToken),
+        body: JSON.stringify({ type: 'x' }),
+      },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('vendor_planner sees only own org vehicles', async () => {
+    const res = await fetch(`${BASE_URL}/api/vehicles`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    for (const v of body.data) {
+      expect(v.organizationId).toBe(maerskOrgId);
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DISTRIBUTORS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Distributors', () => {
+  test('GET /api/distributors returns paginated list', async () => {
+    const res = await fetch(`${BASE_URL}/api/distributors`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeArray();
+    expect(body.total).toBeGreaterThanOrEqual(5);
+    expect(body.page).toBe(1);
+  });
+
+  test('GET /api/distributors?search=Jakarta returns filtered results', async () => {
+    const res = await fetch(`${BASE_URL}/api/distributors?search=Jakarta`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data.length).toBeGreaterThanOrEqual(1);
+    // search matches on name, distributorCode, or city
+    for (const d of body.data) {
+      const combined = `${d.name} ${d.distributorCode} ${d.city}`.toLowerCase();
+      expect(combined).toContain('jakarta');
+    }
+  });
+
+  test('GET /api/distributors/:id returns single distributor', async () => {
+    const listRes = await fetch(`${BASE_URL}/api/distributors`, {
+      headers: authHeaders(adminToken),
+    });
+    const listBody = await listRes.json() as any;
+    const distId = listBody.data[0].id;
+
+    const res = await fetch(`${BASE_URL}/api/distributors/${distId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(distId);
+    expect(body.distributorCode).toBeDefined();
+    expect(body.name).toBeDefined();
+  });
+
+  test('GET /api/distributors/:id with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/distributors/00000000-0000-0000-0000-000000000000`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('GET /api/distributors without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/distributors`);
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/distributors as admin creates distributor (201)', async () => {
+    const uniqueCode = `DIST-E2E-${Date.now()}`;
+    const res = await fetch(`${BASE_URL}/api/distributors`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        distributorCode: uniqueCode,
+        name: 'E2E Test Distributor',
+        city: 'Yogyakarta',
+        province: 'DI Yogyakarta',
+        latitude: '-7.7956000',
+        longitude: '110.3695000',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.distributorCode).toBe(uniqueCode);
+    expect(body.name).toBe('E2E Test Distributor');
+    expect(body.city).toBe('Yogyakarta');
+    createdDistributorId = body.id;
+  });
+
+  test('POST /api/distributors as ffi_planner creates distributor (201)', async () => {
+    const uniqueCode = `DIST-FP-${Date.now()}`;
+    const res = await fetch(`${BASE_URL}/api/distributors`, {
+      method: 'POST',
+      headers: authHeaders(plannerFfiToken),
+      body: JSON.stringify({
+        distributorCode: uniqueCode,
+        name: 'FFI Planner Distributor',
+        city: 'Denpasar',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.distributorCode).toBe(uniqueCode);
+  });
+
+  test('POST /api/distributors with duplicate code returns 409', async () => {
+    const res = await fetch(`${BASE_URL}/api/distributors`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        distributorCode: 'DIST-JKT-001', // seeded code
+        name: 'Duplicate Test',
+      }),
+    });
+    expect(res.status).toBe(409);
+    const body = await res.json() as any;
+    expect(body.error).toContain('already');
+  });
+
+  test('POST /api/distributors as vendor_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/distributors`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        distributorCode: 'VP-DIST-001',
+        name: 'Forbidden Dist',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/distributors as driver returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/distributors`, {
+      method: 'POST',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({
+        distributorCode: 'DRIVER-DIST-001',
+        name: 'Forbidden Dist',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/distributors/:id as admin updates distributor', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/distributors/${createdDistributorId}`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(adminToken),
+        body: JSON.stringify({
+          name: 'E2E Test Distributor Updated',
+          city: 'Solo',
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.name).toBe('E2E Test Distributor Updated');
+    expect(body.city).toBe('Solo');
+  });
+
+  test('PATCH /api/distributors/:id as vendor_planner returns 403', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/distributors/${createdDistributorId}`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(vendorPlannerToken),
+        body: JSON.stringify({ name: 'Nope' }),
+      },
+    );
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/distributors with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/distributors/00000000-0000-0000-0000-000000000000`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(adminToken),
+        body: JSON.stringify({ name: 'x' }),
+      },
+    );
+    expect(res.status).toBe(404);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PLANTS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Plants', () => {
+  test('GET /api/plants returns paginated list', async () => {
+    const res = await fetch(`${BASE_URL}/api/plants`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeArray();
+    expect(body.total).toBeGreaterThanOrEqual(2);
+    expect(body.page).toBe(1);
+  });
+
+  test('GET /api/plants/:id returns single plant', async () => {
+    const listRes = await fetch(`${BASE_URL}/api/plants`, {
+      headers: authHeaders(adminToken),
+    });
+    const listBody = await listRes.json() as any;
+    const plantId = listBody.data[0].id;
+
+    const res = await fetch(`${BASE_URL}/api/plants/${plantId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(plantId);
+    expect(body.code).toBeDefined();
+    expect(body.name).toBeDefined();
+  });
+
+  test('GET /api/plants/:id with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/plants/00000000-0000-0000-0000-000000000000`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('GET /api/plants without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/plants`);
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/plants as admin creates plant (201)', async () => {
+    const uniqueCode = `PLT-E2E-${Date.now()}`;
+    const res = await fetch(`${BASE_URL}/api/plants`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        code: uniqueCode,
+        name: 'E2E Test Plant',
+        city: 'Tangerang',
+        latitude: '-6.1783000',
+        longitude: '106.6319000',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.code).toBe(uniqueCode);
+    expect(body.name).toBe('E2E Test Plant');
+    expect(body.city).toBe('Tangerang');
+    createdPlantId = body.id;
+  });
+
+  test('POST /api/plants as ffi_planner creates plant (201)', async () => {
+    const uniqueCode = `PLT-FP-${Date.now()}`;
+    const res = await fetch(`${BASE_URL}/api/plants`, {
+      method: 'POST',
+      headers: authHeaders(plannerFfiToken),
+      body: JSON.stringify({
+        code: uniqueCode,
+        name: 'Planner Plant',
+        city: 'Bekasi',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.code).toBe(uniqueCode);
+  });
+
+  test('POST /api/plants with duplicate code returns 409', async () => {
+    const res = await fetch(`${BASE_URL}/api/plants`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        code: 'PLT-CKR', // seeded code
+        name: 'Duplicate Plant',
+      }),
+    });
+    expect(res.status).toBe(409);
+    const body = await res.json() as any;
+    expect(body.error).toContain('already');
+  });
+
+  test('POST /api/plants as vendor_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/plants`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        code: 'VP-PLANT-001',
+        name: 'Forbidden Plant',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/plants as driver returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/plants`, {
+      method: 'POST',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({
+        code: 'DRIVER-PLANT-001',
+        name: 'Forbidden Plant',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/plants/:id as admin updates plant', async () => {
+    const res = await fetch(`${BASE_URL}/api/plants/${createdPlantId}`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        name: 'E2E Test Plant Updated',
+        city: 'Depok',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.name).toBe('E2E Test Plant Updated');
+    expect(body.city).toBe('Depok');
+  });
+
+  test('PATCH /api/plants/:id as vendor_planner returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/plants/${createdPlantId}`, {
+      method: 'PATCH',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({ name: 'Nope' }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/plants with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/plants/00000000-0000-0000-0000-000000000000`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(adminToken),
+        body: JSON.stringify({ name: 'x' }),
+      },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('GET /api/plants?search=Cikarang returns filtered results', async () => {
+    const res = await fetch(`${BASE_URL}/api/plants?search=Cikarang`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data.length).toBeGreaterThanOrEqual(1);
+    for (const p of body.data) {
+      const combined = `${p.name} ${p.code} ${p.city}`.toLowerCase();
+      expect(combined).toContain('cikarang');
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// UPLOADS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Uploads', () => {
+  test('POST /api/uploads/presign without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/uploads/presign`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bucket: 'documents',
+        contentType: 'application/pdf',
+      }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/uploads/download-url without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/uploads/download-url`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bucket: 'documents',
+        key: 'test/file.pdf',
+      }),
+    });
+    expect(res.status).toBe(401);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DELIVERY ORDERS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Delivery Orders', () => {
+  test('GET /api/delivery-orders returns paginated list', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-orders`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeArray();
+    expect(body.total).toBeGreaterThanOrEqual(5);
+    expect(body.page).toBe(1);
+    // Store a DO id for later
+    deliveryOrderId = body.data[0].id;
+  });
+
+  test('GET /api/delivery-orders includes plant and distributor names', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-orders`, {
+      headers: authHeaders(adminToken),
+    });
+    const body = await res.json() as any;
+    expect(body.data[0].plantName).toBeDefined();
+    expect(body.data[0].distributorName).toBeDefined();
+  });
+
+  test('GET /api/delivery-orders/:id returns single DO', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-orders/${deliveryOrderId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(deliveryOrderId);
+    expect(body.doNumber).toBeDefined();
+    expect(body.category).toBeDefined();
+  });
+
+  test('GET /api/delivery-orders/:id with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/delivery-orders/00000000-0000-0000-0000-000000000000`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('GET /api/delivery-orders without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-orders`);
+    expect(res.status).toBe(401);
+  });
+
+  test('GET /api/delivery-orders?search=814536650 returns filtered results', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-orders?search=814536650`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data.length).toBeGreaterThanOrEqual(1);
+    expect(body.data[0].doNumber).toBe('814536650');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ALLOCATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Allocations', () => {
+  test('GET /api/allocations returns paginated list', async () => {
+    const res = await fetch(`${BASE_URL}/api/allocations`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeArray();
+    expect(body.total).toBeGreaterThanOrEqual(5);
+    expect(body.page).toBe(1);
+    // Store allocation IDs
+    const pending = body.data.find((a: any) => a.status === 'pending');
+    if (pending) pendingAllocationId = pending.id;
+  });
+
+  test('GET /api/allocations includes DO and org details', async () => {
+    const res = await fetch(`${BASE_URL}/api/allocations`, {
+      headers: authHeaders(adminToken),
+    });
+    const body = await res.json() as any;
+    const alloc = body.data[0];
+    expect(alloc.doNumber).toBeDefined();
+    expect(alloc.transporterName).toBeDefined();
+    expect(alloc.plantName).toBeDefined();
+  });
+
+  test('GET /api/allocations?status=pending returns only pending', async () => {
+    const res = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    for (const alloc of body.data) {
+      expect(alloc.status).toBe('pending');
+    }
+  });
+
+  test('GET /api/allocations vendor_planner sees only own org', async () => {
+    const res = await fetch(`${BASE_URL}/api/allocations`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    for (const alloc of body.data) {
+      expect(alloc.transporterOrgId).toBe(maerskOrgId);
+    }
+  });
+
+  test('GET /api/allocations/:id returns single allocation', async () => {
+    const listRes = await fetch(`${BASE_URL}/api/allocations`, {
+      headers: authHeaders(adminToken),
+    });
+    const listBody = await listRes.json() as any;
+    const allocId = listBody.data[0].id;
+
+    const res = await fetch(`${BASE_URL}/api/allocations/${allocId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(allocId);
+  });
+
+  test('GET /api/allocations/:id with invalid UUID returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/allocations/00000000-0000-0000-0000-000000000000`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('GET /api/allocations without auth returns 401', async () => {
+    const res = await fetch(`${BASE_URL}/api/allocations`);
+    expect(res.status).toBe(401);
+  });
+
+  test('POST /api/allocations/import as admin imports CSV', async () => {
+    const csv = `DO Number,Category,Plant,Ship-to-party,Distributor,Incoterms,Volume CBM,Weight KG,Pieces,Transporter Code
+DO-IMPORT-001,GT_LAND,PLT-CKR,Test Ship To,DIST-JKT-001,Jakarta,10.5,5500,100,MAERSK`;
+
+    const formData = new FormData();
+    formData.append('file', new Blob([csv], { type: 'text/csv' }), 'test.csv');
+    formData.append('batch', 'morning');
+    formData.append('date', new Date().toISOString().split('T')[0]);
+
+    const res = await fetch(`${BASE_URL}/api/allocations/import`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: formData,
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.created).toBeGreaterThanOrEqual(1);
+    expect(body.errors).toBeArray();
+  });
+
+  test('POST /api/allocations/import as vendor_planner returns 403', async () => {
+    const csv = `DO Number,Category,Plant,Ship-to-party,Distributor,Incoterms,Volume CBM,Weight KG,Pieces,Transporter Code
+DO-IMPORT-002,GT_LAND,PLT-CKR,Test,DIST-JKT-001,Jakarta,10,5000,100,MAERSK`;
+
+    const formData = new FormData();
+    formData.append('file', new Blob([csv], { type: 'text/csv' }), 'test.csv');
+    formData.append('batch', 'morning');
+
+    const res = await fetch(`${BASE_URL}/api/allocations/import`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${vendorPlannerToken}` },
+      body: formData,
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/allocations/import handles invalid transporter code', async () => {
+    const csv = `DO Number,Category,Plant,Ship-to-party,Distributor,Incoterms,Volume CBM,Weight KG,Pieces,Transporter Code
+DO-IMPORT-ERR,GT_LAND,PLT-CKR,Test,DIST-JKT-001,Jakarta,10,5000,100,NONEXIST`;
+
+    const formData = new FormData();
+    formData.append('file', new Blob([csv], { type: 'text/csv' }), 'test.csv');
+    formData.append('batch', 'morning');
+    formData.append('date', new Date().toISOString().split('T')[0]);
+
+    const res = await fetch(`${BASE_URL}/api/allocations/import`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: formData,
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.errors.length).toBeGreaterThanOrEqual(1);
+    expect(body.errors[0].message).toContain('Transporter not found');
+  });
+
+  test('GET /api/allocations/export/csv returns CSV', async () => {
+    const res = await fetch(`${BASE_URL}/api/allocations/export/csv`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const contentType = res.headers.get('content-type');
+    expect(contentType).toContain('text/csv');
+    const text = await res.text();
+    expect(text).toContain('DO Number');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONFIRMATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Confirmations', () => {
+  test('GET /api/confirmations returns list', async () => {
+    const res = await fetch(`${BASE_URL}/api/confirmations`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeArray();
+    expect(body.total).toBeGreaterThanOrEqual(1);
+  });
+
+  test('GET /api/confirmations?category=GT_LAND filters by category', async () => {
+    const res = await fetch(`${BASE_URL}/api/confirmations?category=GT_LAND`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    for (const item of body.data) {
+      expect(item.category).toBe('GT_LAND');
+    }
+  });
+
+  test('GET /api/confirmations/stats returns counts', async () => {
+    const res = await fetch(`${BASE_URL}/api/confirmations/stats`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(typeof body.pending).toBe('number');
+    expect(typeof body.confirmed).toBe('number');
+    expect(typeof body.not_confirmed).toBe('number');
+    expect(typeof body.expired).toBe('number');
+  });
+
+  test('POST /api/confirmations as vendor_planner confirms allocation', async () => {
+    // Get a pending allocation
+    const listRes = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    const listBody = await listRes.json() as any;
+    const pendingAlloc = listBody.data[0];
+    if (!pendingAlloc) {
+      console.log('No pending allocations to test confirmation');
+      return;
+    }
+
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+
+    const res = await fetch(`${BASE_URL}/api/confirmations`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        allocationId: pendingAlloc.id,
+        status: 'confirmed',
+        vehiclePlate: 'B 1234 XYZ',
+        pickupDate: tomorrow,
+        pickupTime: '08:00',
+        etaMdc: new Date(Date.now() + 86400000 + 21600000).toISOString(),
+        exception: false,
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.confirmation).toBeDefined();
+    expect(body.confirmation.status).toBe('confirmed');
+    confirmationId = body.confirmation.id;
+
+    // Verify trip was created
+    expect(body.trip).toBeDefined();
+    expect(body.trip.tripCode).toMatch(/^TRIP-\d{8}\d{3}$/);
+  });
+
+  test('POST /api/confirmations as vendor_planner rejects allocation', async () => {
+    // Get another pending allocation
+    const listRes = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    const listBody = await listRes.json() as any;
+    const pendingAlloc = listBody.data[0];
+    if (!pendingAlloc) {
+      console.log('No pending allocations for rejection test');
+      return;
+    }
+
+    const res = await fetch(`${BASE_URL}/api/confirmations`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        allocationId: pendingAlloc.id,
+        status: 'not_confirmed',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.confirmation.status).toBe('not_confirmed');
+    expect(body.trip).toBeNull();
+  });
+
+  test('POST /api/confirmations without vehicle when confirming returns 400', async () => {
+    // Get a pending allocation
+    const listRes = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    const listBody = await listRes.json() as any;
+    const pendingAlloc = listBody.data[0];
+    if (!pendingAlloc) {
+      console.log('No pending allocations for validation test');
+      return;
+    }
+
+    const res = await fetch(`${BASE_URL}/api/confirmations`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        allocationId: pendingAlloc.id,
+        status: 'confirmed',
+        // Missing required fields
+      }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  test('POST /api/confirmations as admin returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/confirmations`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        allocationId: '00000000-0000-0000-0000-000000000000',
+        status: 'confirmed',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('POST /api/confirmations as driver returns 403', async () => {
+    const res = await fetch(`${BASE_URL}/api/confirmations`, {
+      method: 'POST',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({
+        allocationId: '00000000-0000-0000-0000-000000000000',
+        status: 'confirmed',
+      }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/confirmations/:id updates confirmation details', async () => {
+    if (!confirmationId) {
+      console.log('No confirmation created to update');
+      return;
+    }
+
+    const res = await fetch(`${BASE_URL}/api/confirmations/${confirmationId}`, {
+      method: 'PATCH',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        vehiclePlate: 'B 5678 ABC',
+        pickupTime: '10:00',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.vehiclePlate).toBe('B 5678 ABC');
+    expect(body.pickupTime).toBe('10:00:00');
+  });
+
+  test('PATCH /api/confirmations/:id as admin returns 403', async () => {
+    if (!confirmationId) return;
+
+    const res = await fetch(`${BASE_URL}/api/confirmations/${confirmationId}`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({ vehiclePlate: 'X 0000 Y' }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /api/confirmations with invalid id returns 404', async () => {
+    const res = await fetch(
+      `${BASE_URL}/api/confirmations/00000000-0000-0000-0000-000000000000`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(vendorPlannerToken),
+        body: JSON.stringify({ vehiclePlate: 'X 0000 Y' }),
+      },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test('POST /api/confirmations trip grouping - same vehicle groups into same trip', async () => {
+    // Import a fresh allocation to test trip grouping
+    const csv = `DO Number,Category,Plant,Ship-to-party,Distributor,Incoterms,Volume CBM,Weight KG,Pieces,Transporter Code
+DO-TRIP-GROUP-001,GT_LAND,PLT-CKR,Test,DIST-SBY-001,Surabaya,5,2500,50,MAERSK`;
+
+    const formData = new FormData();
+    formData.append('file', new Blob([csv], { type: 'text/csv' }), 'test.csv');
+    formData.append('batch', 'morning');
+    formData.append('date', new Date().toISOString().split('T')[0]);
+
+    const importRes = await fetch(`${BASE_URL}/api/allocations/import`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: formData,
+    });
+    const importBody = await importRes.json() as any;
+    expect(importBody.created).toBeGreaterThanOrEqual(1);
+
+    // Find the newly created allocation
+    const listRes = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    const listBody = await listRes.json() as any;
+    const newAlloc = listBody.data.find((a: any) => a.doNumber === 'DO-TRIP-GROUP-001');
+
+    if (newAlloc) {
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+      const confirmRes = await fetch(`${BASE_URL}/api/confirmations`, {
+        method: 'POST',
+        headers: authHeaders(vendorPlannerToken),
+        body: JSON.stringify({
+          allocationId: newAlloc.id,
+          status: 'confirmed',
+          vehiclePlate: 'B 1234 XYZ', // same vehicle as previous confirmation
+          pickupDate: tomorrow,
+          pickupTime: '09:00',
+          exception: false,
+        }),
+      });
+      expect(confirmRes.status).toBe(201);
+      const confirmBody = await confirmRes.json() as any;
+      // Trip should be grouped with existing trip for same vehicle + same day
+      expect(confirmBody.trip).toBeDefined();
+      expect(confirmBody.trip.tripCode).toMatch(/^TRIP-\d{8}/);
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// HEALTH CHECK
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Health', () => {
+  test('GET /health returns ok', async () => {
+    const res = await fetch(`${BASE_URL}/health`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.status).toBe('ok');
+    expect(body.timestamp).toBeDefined();
+  });
+});

@@ -1,0 +1,25 @@
+{
+  "name": "wheres-my-truck",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter '*' dev",
+    "dev:api": "bun run --filter api dev",
+    "dev:web": "bun run --filter web dev",
+    "db:generate": "bun run --filter db generate",
+    "db:migrate": "bun run --filter db migrate",
+    "db:seed": "bun run --filter db seed",
+    "db:studio": "bun run --filter db studio",
+    "test": "bun run test:api && bun run test:web",
+    "test:api": "bun run --filter api test",
+    "test:web": "bun run --filter web test:e2e",
+    "lint": "bun run --filter '*' lint",
+    "typecheck": "bun run --filter '*' typecheck"
+  },
+  "devDependencies": {
+    "@sinclair/typebox": "^0.34.48"
+  }
+}

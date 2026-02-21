@@ -1,0 +1,54 @@
+import { Elysia } from 'elysia';
+import { cors } from '@elysiajs/cors';
+import { authRoutes } from './routes/auth';
+import { organizationRoutes } from './routes/organizations';
+import { userRoutes } from './routes/users';
+import { vehicleRoutes } from './routes/vehicles';
+import { distributorRoutes } from './routes/distributors';
+import { plantRoutes } from './routes/plants';
+import { uploadRoutes } from './routes/uploads';
+import { deliveryOrderRoutes } from './routes/delivery-orders';
+import { allocationRoutes } from './routes/allocations';
+import { confirmationRoutes } from './routes/confirmations';
+import { startAllocationExpiryCron } from './cron/allocation-expiry';
+
+const app = new Elysia()
+  .use(cors({
+    origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+    credentials: true,
+  }))
+  .get('/health', () => ({ status: 'ok', timestamp: new Date().toISOString() }))
+  .group('/api', (app) =>
+    app
+      .use(authRoutes)
+      .use(organizationRoutes)
+      .use(userRoutes)
+      .use(vehicleRoutes)
+      .use(distributorRoutes)
+      .use(plantRoutes)
+      .use(uploadRoutes)
+      .use(deliveryOrderRoutes)
+      .use(allocationRoutes)
+      .use(confirmationRoutes)
+  )
+  .onError(({ code, error, set }) => {
+    if (code === 'VALIDATION') {
+      set.status = 400;
+      return { error: 'Validation error', details: error.message };
+    }
+    if (code === 'NOT_FOUND') {
+      set.status = 404;
+      return { error: 'Not found' };
+    }
+    console.error('Unhandled error:', error);
+    set.status = 500;
+    return { error: 'Internal server error' };
+  })
+  .listen(Number(process.env.API_PORT) || 3001);
+
+console.log(`🚛 Where's My Truck API running on port ${app.server?.port}`);
+
+// Start background cron jobs
+startAllocationExpiryCron();
+
+export type App = typeof app;
