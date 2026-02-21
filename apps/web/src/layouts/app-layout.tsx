@@ -22,6 +22,7 @@ import {
   Plane,
   ClipboardList,
   CheckCircle,
+  Activity,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -62,6 +63,7 @@ const navigation: NavItem[] = [
     children: [
       { label: 'Allocation', href: '/allocations', icon: ClipboardList },
       { label: 'Confirmation', href: '/confirmations', icon: CheckCircle },
+      { label: 'Delivery Status', href: '/delivery-status', icon: Activity },
     ],
   },
   { label: 'Perencanaan', icon: Calendar, href: '/perencanaan' },

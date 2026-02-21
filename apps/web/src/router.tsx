@@ -15,6 +15,7 @@ import { DistributorsPage } from '@/pages/master/distributors';
 import { PlantsPage } from '@/pages/master/plants';
 import { AllocationsPage } from '@/pages/allocations';
 import { ConfirmationsPage } from '@/pages/confirmations';
+import DeliveryStatusPage from '@/pages/delivery-status';
 import { useAuthStore } from '@/stores/auth';
 
 // Root route
@@ -112,6 +113,13 @@ const confirmationsRoute = createRoute({
   component: ConfirmationsPage,
 });
 
+// Phase 3 routes
+const deliveryStatusRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/delivery-status',
+  component: DeliveryStatusPage,
+});
+
 // Build the route tree
 const routeTree = rootRoute.addChildren([
   indexRoute,
@@ -125,6 +133,7 @@ const routeTree = rootRoute.addChildren([
     masterPlantsRoute,
     allocationsRoute,
     confirmationsRoute,
+    deliveryStatusRoute,
   ]),
 ]);
 

@@ -10,6 +10,9 @@ import { uploadRoutes } from './routes/uploads';
 import { deliveryOrderRoutes } from './routes/delivery-orders';
 import { allocationRoutes } from './routes/allocations';
 import { confirmationRoutes } from './routes/confirmations';
+import { deliveryStatusRoutes } from './routes/delivery-statuses';
+import { dashboardRoutes } from './routes/dashboard';
+import { trackingRoutes } from './routes/tracking';
 import { startAllocationExpiryCron } from './cron/allocation-expiry';
 
 const app = new Elysia()
@@ -30,6 +33,9 @@ const app = new Elysia()
       .use(deliveryOrderRoutes)
       .use(allocationRoutes)
       .use(confirmationRoutes)
+      .use(deliveryStatusRoutes)
+      .use(dashboardRoutes)
+      .use(trackingRoutes)
   )
   .onError(({ code, error, set }) => {
     if (code === 'VALIDATION') {

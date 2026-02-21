@@ -15,6 +15,13 @@
       "when": 1771688784632,
       "tag": "0001_colossal_scarlet_witch",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1771717697809,
+      "tag": "0002_first_bulldozer",
+      "breakpoints": true
     }
   ]
 }

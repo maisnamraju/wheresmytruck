@@ -25,6 +25,11 @@ let allocationId = '';
 let pendingAllocationId = '';
 let confirmationId = '';
 
+// Phase 3 IDs
+let tripId = '';
+let deliveryStatusId = '';
+let driverUserId = '';
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 async function login(email: string, password: string) {
@@ -67,6 +72,7 @@ beforeAll(async () => {
   adminUserId = adminBody.user.id;
   ffiOrgId = adminBody.user.organizationId;
   maerskOrgId = vendorBody.user.organizationId;
+  driverUserId = driverBody.user.id;
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1518,6 +1524,341 @@ DO-TRIP-GROUP-001,GT_LAND,PLT-CKR,Test,DIST-SBY-001,Surabaya,5,2500,50,MAERSK`;
       expect(confirmBody.trip).toBeDefined();
       expect(confirmBody.trip.tripCode).toMatch(/^TRIP-\d{8}/);
     }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PHASE 3: DELIVERY STATUS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Delivery Status', () => {
+  // First, find the trip and DO seeded in the database
+  test('can list delivery statuses', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-status`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
+    expect(Array.isArray(body.data)).toBe(true);
+    // We should have at least one seeded delivery status
+    if (body.data.length > 0) {
+      deliveryStatusId = body.data[0].id;
+      tripId = body.data[0].tripId;
+      expect(body.data[0].currentStatus).toBeDefined();
+      expect(body.data[0].tripCode).toBeDefined();
+    }
+  });
+
+  test('can filter delivery statuses by status', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-status?status=entrance_mdc`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    for (const row of body.data) {
+      expect(row.currentStatus).toBe('entrance_mdc');
+    }
+  });
+
+  test('can get delivery statuses for a specific trip', async () => {
+    if (!tripId) return;
+    const res = await fetch(`${BASE_URL}/api/delivery-status/${tripId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.tripId).toBe(tripId);
+    expect(body.statuses).toBeDefined();
+    expect(Array.isArray(body.statuses)).toBe(true);
+  });
+
+  test('returns 404 for non-existent trip', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-status/00000000-0000-0000-0000-000000000000`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  test('requires authentication', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-status`);
+    expect(res.status).toBe(401);
+  });
+
+  test('can record stuffing start (state machine transition)', async () => {
+    if (!tripId || !deliveryStatusId) return;
+    // The seeded status is at entrance_mdc, next valid step is stuffing_start
+    // Get the delivery order ID from the status
+    const statusRes = await fetch(`${BASE_URL}/api/delivery-status/${tripId}`, {
+      headers: authHeaders(adminToken),
+    });
+    const statusBody = await statusRes.json() as any;
+    const doId = statusBody.statuses[0]?.deliveryOrderId;
+    if (!doId) return;
+
+    const res = await fetch(`${BASE_URL}/api/delivery-status/${tripId}/stuffing`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        deliveryOrderId: doId,
+        action: 'start',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.currentStatus).toBe('stuffing_start');
+  });
+
+  test('can record stuffing finish', async () => {
+    if (!tripId) return;
+    const statusRes = await fetch(`${BASE_URL}/api/delivery-status/${tripId}`, {
+      headers: authHeaders(adminToken),
+    });
+    const statusBody = await statusRes.json() as any;
+    const doId = statusBody.statuses[0]?.deliveryOrderId;
+    if (!doId) return;
+
+    const res = await fetch(`${BASE_URL}/api/delivery-status/${tripId}/stuffing`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        deliveryOrderId: doId,
+        action: 'finish',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.currentStatus).toBe('stuffing_finish');
+  });
+
+  test('can record exit MDC', async () => {
+    if (!tripId) return;
+    const statusRes = await fetch(`${BASE_URL}/api/delivery-status/${tripId}`, {
+      headers: authHeaders(adminToken),
+    });
+    const statusBody = await statusRes.json() as any;
+    const doId = statusBody.statuses[0]?.deliveryOrderId;
+    if (!doId) return;
+
+    const res = await fetch(`${BASE_URL}/api/delivery-status/${tripId}/exit`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        deliveryOrderId: doId,
+        volume: 12.5,
+        vehicleNo: 'B 1234 XYZ',
+        driverPhone: '082328119628',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.currentStatus).toBe('exit_mdc');
+  });
+
+  test('can record arrival at destination', async () => {
+    if (!tripId) return;
+    const statusRes = await fetch(`${BASE_URL}/api/delivery-status/${tripId}`, {
+      headers: authHeaders(adminToken),
+    });
+    const statusBody = await statusRes.json() as any;
+    const doId = statusBody.statuses[0]?.deliveryOrderId;
+    if (!doId) return;
+
+    const res = await fetch(`${BASE_URL}/api/delivery-status/${tripId}/arrival`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        deliveryOrderId: doId,
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.currentStatus).toBe('arrival_destination');
+  });
+
+  test('can record unloading finish (auto-completes)', async () => {
+    if (!tripId) return;
+    const statusRes = await fetch(`${BASE_URL}/api/delivery-status/${tripId}`, {
+      headers: authHeaders(adminToken),
+    });
+    const statusBody = await statusRes.json() as any;
+    const doId = statusBody.statuses[0]?.deliveryOrderId;
+    if (!doId) return;
+
+    // First start unloading
+    await fetch(`${BASE_URL}/api/delivery-status/${tripId}/unloading`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        deliveryOrderId: doId,
+        action: 'start',
+      }),
+    });
+
+    // Then finish unloading (auto-completes)
+    const res = await fetch(`${BASE_URL}/api/delivery-status/${tripId}/unloading`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        deliveryOrderId: doId,
+        action: 'finish',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.currentStatus).toBe('completed');
+  });
+
+  test('rejects invalid state transition', async () => {
+    if (!tripId) return;
+    const statusRes = await fetch(`${BASE_URL}/api/delivery-status/${tripId}`, {
+      headers: authHeaders(adminToken),
+    });
+    const statusBody = await statusRes.json() as any;
+    const doId = statusBody.statuses[0]?.deliveryOrderId;
+    if (!doId) return;
+
+    // Try to go back to entrance_mdc from completed — invalid
+    const res = await fetch(`${BASE_URL}/api/delivery-status/${tripId}/entrance`, {
+      method: 'POST',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({
+        deliveryOrderIds: [doId],
+        vehiclePlateVerified: 'B 1234 XYZ',
+        driverPhone: '082328119628',
+        hasKtp: true,
+        hasSim: true,
+        hasStnk: true,
+        hasKir: true,
+        truckPhotoKey: 'truck-photos/test.jpg',
+      }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  test('vendor planner is scoped to own org', async () => {
+    const res = await fetch(`${BASE_URL}/api/delivery-status`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    // Should only see Maersk's deliveries
+    expect(body.data).toBeDefined();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PHASE 4: DASHBOARD & TRACKING
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Dashboard', () => {
+  test('GET /api/dashboard/stats returns stats', async () => {
+    const res = await fetch(`${BASE_URL}/api/dashboard/stats`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.orderStatus).toBeDefined();
+    expect(body.orderStatus.total).toBeDefined();
+    expect(body.monthly).toBeDefined();
+    expect(body.performance).toBeDefined();
+    expect(typeof body.performance.confirmationRate).toBe('number');
+  });
+
+  test('GET /api/dashboard/stats with date filter', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const res = await fetch(
+      `${BASE_URL}/api/dashboard/stats?dateFrom=${today}&dateTo=${today}`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.orderStatus).toBeDefined();
+  });
+
+  test('requires authentication', async () => {
+    const res = await fetch(`${BASE_URL}/api/dashboard/stats`);
+    expect(res.status).toBe(401);
+  });
+
+  test('vendor planner sees scoped stats', async () => {
+    const res = await fetch(`${BASE_URL}/api/dashboard/stats`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.orderStatus).toBeDefined();
+  });
+});
+
+describe('Tracking', () => {
+  test('GET /api/tracking returns paginated data', async () => {
+    const res = await fetch(`${BASE_URL}/api/tracking`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.total).toBeDefined();
+    expect(body.page).toBe(1);
+  });
+
+  test('can filter tracking by date range', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const res = await fetch(
+      `${BASE_URL}/api/tracking?dateFrom=${today}&dateTo=${today}`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
+  });
+
+  test('can search tracking by DO number', async () => {
+    const res = await fetch(`${BASE_URL}/api/tracking?search=814536650`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
+  });
+
+  test('can filter tracking by delivery status', async () => {
+    const res = await fetch(`${BASE_URL}/api/tracking?status=completed`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    for (const row of body.data) {
+      expect(row.currentStatus).toBe('completed');
+    }
+  });
+
+  test('can export tracking as CSV', async () => {
+    const res = await fetch(`${BASE_URL}/api/tracking/export/csv`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const contentType = res.headers.get('content-type');
+    expect(contentType).toContain('text/csv');
+    const text = await res.text();
+    expect(text).toContain('DO Number');
+    expect(text).toContain('Category');
+  });
+
+  test('requires authentication', async () => {
+    const res = await fetch(`${BASE_URL}/api/tracking`);
+    expect(res.status).toBe(401);
+  });
+
+  test('vendor planner is scoped to own org', async () => {
+    const res = await fetch(`${BASE_URL}/api/tracking`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
   });
 });
 

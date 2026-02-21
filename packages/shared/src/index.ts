@@ -38,6 +38,14 @@ export {
   confirmationCreateSchema,
   confirmationUpdateSchema,
 } from './schemas/confirmation.js';
+export {
+  DeliveryStatusEnum,
+  entranceMdcSchema,
+  stuffingSchema,
+  exitMdcSchema,
+  arrivalSchema,
+  unloadingSchema,
+} from './schemas/delivery-status.js';
 
 // Types
 export type {

@@ -10,12 +10,16 @@ import {
   confirmations,
   trips,
   tripOrders,
+  deliveryStatuses,
+  deliveryStatusLogs,
 } from './schema';
 
 async function seed() {
   console.log('Seeding database...');
 
   // Clean existing data (order matters for FK constraints)
+  await db.delete(deliveryStatusLogs);
+  await db.delete(deliveryStatuses);
   await db.delete(tripOrders);
   await db.delete(trips);
   await db.delete(confirmations);
@@ -352,6 +356,39 @@ async function seed() {
   ]);
 
   console.log('Trips seeded');
+
+  // --- Delivery Statuses (for the trip's DO) ---
+  const [ds1] = await db
+    .insert(deliveryStatuses)
+    .values([
+      {
+        tripId: trip1.id,
+        deliveryOrderId: do4.id,
+        currentStatus: 'entrance_mdc',
+        entranceMdcAt: new Date(),
+        entranceMdcBy: driver1.id,
+        vehiclePlateVerified: 'B 1234 XYZ',
+        driverPhone: driver1.phone,
+        hasKtp: true,
+        hasSim: true,
+        hasStnk: true,
+        hasKir: false,
+        truckPhotoKey: 'truck-photos/sample-truck.jpg',
+      },
+    ])
+    .returning();
+
+  await db.insert(deliveryStatusLogs).values([
+    {
+      deliveryStatusId: ds1.id,
+      fromStatus: 'planned',
+      toStatus: 'entrance_mdc',
+      changedBy: driver1.id,
+      metadata: { vehiclePlate: 'B 1234 XYZ' },
+    },
+  ]);
+
+  console.log('Delivery Statuses seeded');
   console.log('Seeding complete!');
   process.exit(0);
 }
