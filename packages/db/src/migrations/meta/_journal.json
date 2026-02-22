@@ -29,6 +29,20 @@
       "when": 1771719531372,
       "tag": "0003_jazzy_photon",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1771732771920,
+      "tag": "0004_eager_wasp",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1771734396918,
+      "tag": "0005_high_stone_men",
+      "breakpoints": true
     }
   ]
 }

@@ -13,3 +13,4 @@ export { costClaims } from './cost-claims';
 export { products } from './products';
 export { vehicleTypes } from './vehicle-types';
 export { consignmentPlans, consignmentPlanItems } from './consignment-plans';
+export { locationLogs } from './location-logs';

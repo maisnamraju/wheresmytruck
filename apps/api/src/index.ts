@@ -21,6 +21,7 @@ import { operasionalRoutes } from './routes/operasional';
 import { productRoutes } from './routes/products';
 import { vehicleTypeRoutes } from './routes/vehicle-types';
 import { consignmentRoutes } from './routes/consignment';
+import { gpsRoutes } from './routes/gps';
 import { startAllocationExpiryCron } from './cron/allocation-expiry';
 
 const app = new Elysia()
@@ -52,6 +53,7 @@ const app = new Elysia()
       .use(productRoutes)
       .use(vehicleTypeRoutes)
       .use(consignmentRoutes)
+      .use(gpsRoutes)
   )
   .onError(({ code, error, set }) => {
     if (code === 'VALIDATION') {
