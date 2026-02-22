@@ -1,7 +1,7 @@
 import { Elysia, t } from 'elysia';
 import { eq, count, and, inArray, sql } from 'drizzle-orm';
 import { db } from '@wmt/db';
-import { products, vehicleTypes, consignmentPlans, consignmentPlanItems, deliveryOrders } from '@wmt/db';
+import { products, vehicleTypes, consignmentPlans, consignmentPlanItems, deliveryOrders, broadcastOrders } from '@wmt/db';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -308,5 +308,135 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
     {
       role: ['ffi_admin', 'ffi_planner'],
       params: t.Object({ id: t.String() }),
+    }
+  )
+  .post(
+    '/plans/:id/broadcast',
+    async ({ params, body, set, user }) => {
+      const plan = await db.query.consignmentPlans.findFirst({
+        where: eq(consignmentPlans.id, params.id),
+      });
+      if (!plan) {
+        set.status = 404;
+        return { error: 'Consignment plan not found' };
+      }
+      if (plan.status !== 'ordered') {
+        set.status = 400;
+        return { error: 'Only ordered plans can be broadcast' };
+      }
+
+      const optimizationResult = plan.optimizationResult as {
+        vehicles: Array<{
+          vehicleTypeId: string;
+          vehicleTypeCode: string;
+          vehicleTypeName: string;
+          quantity: number;
+          costPerTrip: number;
+        }>;
+        totalCostIdr: number;
+        totalCapacityKg: number;
+        totalCapacityCbm: number;
+        weightUtilizationPct: number;
+        volumeUtilizationPct: number;
+        vehicleCount: number;
+      };
+
+      const planDOs = await db
+        .select()
+        .from(deliveryOrders)
+        .where(
+          and(
+            eq(deliveryOrders.plantId, plan.plantId),
+            eq(deliveryOrders.distributorId, plan.distributorId),
+          ),
+        )
+        .orderBy(getSortOrder(deliveryOrders.createdAt, 'desc'))
+        .limit(1);
+
+      if (planDOs.length === 0) {
+        set.status = 400;
+        return { error: 'No delivery order found for this plan' };
+      }
+
+      const deliveryOrder = planDOs[0];
+
+      const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const brdCountResult = await db
+        .select({ count: count() })
+        .from(broadcastOrders)
+        .where(sql`${broadcastOrders.broadcastCode} like ${'BRD-' + today + '%'}`);
+      let seqNum = brdCountResult[0].count;
+
+      const totalWeightKg = Number(plan.totalWeightKg);
+      const totalVolumeCbm = Number(plan.totalVolumeCbm);
+      const { vehicleCount } = optimizationResult;
+      const slotWeight = totalWeightKg / vehicleCount;
+      const slotVolume = totalVolumeCbm / vehicleCount;
+
+      const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+
+      const broadcastInserts: Array<{
+        broadcastCode: string;
+        consignmentPlanId: string;
+        deliveryOrderId: string;
+        vehicleTypeId: string;
+        vehicleTypeCode: string;
+        vehicleTypeName: string;
+        plantId: string;
+        distributorId: string;
+        category: string;
+        weightKg: string;
+        volumeCbm: string;
+        deliveryDate: string;
+        status: string;
+        round: number;
+        expiresAt: Date;
+        createdBy: string;
+      }> = [];
+
+      for (const vehicle of optimizationResult.vehicles) {
+        for (let i = 0; i < vehicle.quantity; i++) {
+          seqNum++;
+          const broadcastCode = `BRD-${today}-${String(seqNum).padStart(3, '0')}`;
+          broadcastInserts.push({
+            broadcastCode,
+            consignmentPlanId: plan.id,
+            deliveryOrderId: deliveryOrder.id,
+            vehicleTypeId: vehicle.vehicleTypeId,
+            vehicleTypeCode: vehicle.vehicleTypeCode,
+            vehicleTypeName: vehicle.vehicleTypeName,
+            plantId: plan.plantId,
+            distributorId: plan.distributorId,
+            category: plan.category,
+            weightKg: slotWeight.toFixed(4),
+            volumeCbm: slotVolume.toFixed(6),
+            deliveryDate: body.deliveryDate,
+            status: 'open',
+            round: 1,
+            expiresAt,
+            createdBy: user.id,
+          });
+        }
+      }
+
+      const created = await db
+        .insert(broadcastOrders)
+        .values(broadcastInserts)
+        .returning();
+
+      await db
+        .update(consignmentPlans)
+        .set({ status: 'broadcasting', updatedAt: new Date() })
+        .where(eq(consignmentPlans.id, params.id));
+
+      set.status = 201;
+      return { broadcastOrders: created, count: created.length };
+    },
+    {
+      role: ['ffi_admin', 'ffi_planner'],
+      params: t.Object({ id: t.String() }),
+      body: t.Object({
+        deliveryDate: t.String(),
+      }),
     }
   );
