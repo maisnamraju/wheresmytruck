@@ -14,12 +14,20 @@ import {
   deliveryStatusLogs,
   podDocuments,
   costClaims,
+  products,
+  vehicleTypes,
+  consignmentPlans,
+  consignmentPlanItems,
 } from './schema';
 
 async function seed() {
   console.log('Seeding database...');
 
   // Clean existing data (order matters for FK constraints)
+  await db.delete(consignmentPlanItems);
+  await db.delete(consignmentPlans);
+  await db.delete(products);
+  await db.delete(vehicleTypes);
   await db.delete(costClaims);
   await db.delete(podDocuments);
   await db.delete(deliveryStatusLogs);
@@ -201,6 +209,54 @@ async function seed() {
     .returning();
 
   console.log('Plants seeded');
+
+  // --- Products (Milk Box SKUs) ---
+  console.log('Seeding products...');
+  const seededProducts = await db
+    .insert(products)
+    .values([
+      { sku: 'UHT-OMG-115-36', name: 'Frisian Flag Omega 115ml', category: 'uht_milk', unitSize: '115ml', unitsPerCase: 36, caseLengthCm: '38', caseWidthCm: '25', caseHeightCm: '16', caseWeightKg: '5.0', caseVolumeCbm: '0.015200' },
+      { sku: 'UHT-OMG-180-36', name: 'Frisian Flag Omega 180ml', category: 'uht_milk', unitSize: '180ml', unitsPerCase: 36, caseLengthCm: '40', caseWidthCm: '27', caseHeightCm: '20', caseWeightKg: '7.5', caseVolumeCbm: '0.021600' },
+      { sku: 'UHT-PF-225-36', name: 'Frisian Flag Purefarm 225ml', category: 'uht_milk', unitSize: '225ml', unitsPerCase: 36, caseLengthCm: '42', caseWidthCm: '28', caseHeightCm: '22', caseWeightKg: '9.5', caseVolumeCbm: '0.025872' },
+      { sku: 'UHT-PF-946-12', name: 'Frisian Flag Purefarm 946ml', category: 'uht_milk', unitSize: '946ml', unitsPerCase: 12, caseLengthCm: '40', caseWidthCm: '30', caseHeightCm: '22', caseWeightKg: '12.5', caseVolumeCbm: '0.026400' },
+      { sku: 'UHT-EN-900-12', name: 'Frisian Flag Energo 900ml', category: 'uht_milk', unitSize: '900ml', unitsPerCase: 12, caseLengthCm: '40', caseWidthCm: '30', caseHeightCm: '22', caseWeightKg: '12.0', caseVolumeCbm: '0.026400' },
+      { sku: 'SCM-CAN-370-48', name: 'Bendera SCM Can 370g', category: 'condensed_milk', unitSize: '370g', unitsPerCase: 48, caseLengthCm: '52', caseWidthCm: '39', caseHeightCm: '18', caseWeightKg: '20.0', caseVolumeCbm: '0.036504' },
+      { sku: 'SCM-CAN-490-48', name: 'Bendera SCM Can 490g', category: 'condensed_milk', unitSize: '490g', unitsPerCase: 48, caseLengthCm: '52', caseWidthCm: '39', caseHeightCm: '22', caseWeightKg: '26.0', caseVolumeCbm: '0.044616' },
+      { sku: 'SCM-PCH-545-24', name: 'Bendera SCM Pouch 545g', category: 'condensed_milk', unitSize: '545g', unitsPerCase: 24, caseLengthCm: '42', caseWidthCm: '32', caseHeightCm: '20', caseWeightKg: '14.5', caseVolumeCbm: '0.026880' },
+      { sku: 'SCM-SAC-38-120', name: 'Bendera SCM Sachet 38g', category: 'condensed_milk', unitSize: '38g', unitsPerCase: 120, caseLengthCm: '45', caseWidthCm: '30', caseHeightCm: '22', caseWeightKg: '6.0', caseVolumeCbm: '0.029700' },
+      { sku: 'PWD-FC-400-24', name: 'FF Full Cream Powder 400g', category: 'powdered_milk', unitSize: '400g', unitsPerCase: 24, caseLengthCm: '48', caseWidthCm: '36', caseHeightCm: '28', caseWeightKg: '11.0', caseVolumeCbm: '0.048384' },
+      { sku: 'PWD-FC-800-18', name: 'FF Full Cream Powder 800g', category: 'powdered_milk', unitSize: '800g', unitsPerCase: 18, caseLengthCm: '52', caseWidthCm: '36', caseHeightCm: '30', caseWeightKg: '16.0', caseVolumeCbm: '0.056160' },
+      { sku: 'PWD-KMP-30-120', name: 'FF Kompleta Sachet 30g', category: 'powdered_milk', unitSize: '30g', unitsPerCase: 120, caseLengthCm: '40', caseWidthCm: '28', caseHeightCm: '20', caseWeightKg: '5.0', caseVolumeCbm: '0.022400' },
+      { sku: 'GUM-PG-200-24', name: 'Primagro 200g', category: 'growing_up_milk', unitSize: '200g', unitsPerCase: 24, caseLengthCm: '44', caseWidthCm: '32', caseHeightCm: '24', caseWeightKg: '6.0', caseVolumeCbm: '0.033792' },
+      { sku: 'GUM-PG-400-24', name: 'Primagro 400g', category: 'growing_up_milk', unitSize: '400g', unitsPerCase: 24, caseLengthCm: '48', caseWidthCm: '36', caseHeightCm: '28', caseWeightKg: '11.5', caseVolumeCbm: '0.048384' },
+      { sku: 'GUM-PG-800-12', name: 'Primagro 800g', category: 'growing_up_milk', unitSize: '800g', unitsPerCase: 12, caseLengthCm: '48', caseWidthCm: '36', caseHeightCm: '24', caseWeightKg: '11.0', caseVolumeCbm: '0.041472' },
+      { sku: 'GUM-PG-1200-8', name: 'Primagro 1200g', category: 'growing_up_milk', unitSize: '1200g', unitsPerCase: 8, caseLengthCm: '48', caseWidthCm: '36', caseHeightCm: '26', caseWeightKg: '11.0', caseVolumeCbm: '0.044928' },
+      { sku: 'GUM-FF123-400-24', name: 'FF 123 400g', category: 'growing_up_milk', unitSize: '400g', unitsPerCase: 24, caseLengthCm: '48', caseWidthCm: '36', caseHeightCm: '28', caseWeightKg: '11.5', caseVolumeCbm: '0.048384' },
+      { sku: 'MAT-PM-200-24', name: 'Primamum 200g', category: 'maternal_milk', unitSize: '200g', unitsPerCase: 24, caseLengthCm: '44', caseWidthCm: '32', caseHeightCm: '24', caseWeightKg: '6.0', caseVolumeCbm: '0.033792' },
+      { sku: 'MAT-PM-400-24', name: 'Primamum 400g', category: 'maternal_milk', unitSize: '400g', unitsPerCase: 24, caseLengthCm: '48', caseWidthCm: '36', caseHeightCm: '28', caseWeightKg: '11.5', caseVolumeCbm: '0.048384' },
+      { sku: 'MAT-PM-800-12', name: 'Primamum 800g', category: 'maternal_milk', unitSize: '800g', unitsPerCase: 12, caseLengthCm: '48', caseWidthCm: '36', caseHeightCm: '24', caseWeightKg: '11.0', caseVolumeCbm: '0.041472' },
+    ])
+    .returning();
+  console.log(`  Seeded ${seededProducts.length} products`);
+
+  // --- Vehicle Types ---
+  console.log('Seeding vehicle types...');
+  const seededVehicleTypes = await db
+    .insert(vehicleTypes)
+    .values([
+      { code: 'PICKUP', name: 'Pickup (Carry/L300)', capacityKg: 1500, capacityCbm: '2.00', lengthM: '2.50', widthM: '1.50', heightM: '1.30', costPerTripIdr: 500000, axles: 2, wheels: 4, suitableFor: ['GT_LAND'] },
+      { code: 'BLIND_VAN', name: 'Blind Van (Gran Max)', capacityKg: 750, capacityCbm: '3.00', lengthM: '2.40', widthM: '1.40', heightM: '1.20', costPerTripIdr: 400000, axles: 2, wheels: 4, suitableFor: ['GT_LAND'] },
+      { code: 'CDE', name: 'Colt Diesel Engkel (CDE)', capacityKg: 2000, capacityCbm: '6.00', lengthM: '3.30', widthM: '1.80', heightM: '1.80', costPerTripIdr: 1200000, axles: 2, wheels: 4, suitableFor: ['GT_LAND', 'MT'] },
+      { code: 'CDD', name: 'Colt Diesel Double (CDD)', capacityKg: 4000, capacityCbm: '14.00', lengthM: '4.00', widthM: '2.00', heightM: '2.00', costPerTripIdr: 2000000, axles: 2, wheels: 6, suitableFor: ['GT_LAND', 'MT'] },
+      { code: 'CDD_LONG', name: 'CDD Long/Jumbo', capacityKg: 6000, capacityCbm: '22.00', lengthM: '6.00', widthM: '2.20', heightM: '2.20', costPerTripIdr: 2800000, axles: 2, wheels: 6, suitableFor: ['GT_LAND', 'MT', 'STO'] },
+      { code: 'FUSO', name: 'Fuso Box', capacityKg: 10000, capacityCbm: '28.00', lengthM: '5.50', widthM: '2.20', heightM: '2.40', costPerTripIdr: 4500000, axles: 2, wheels: 6, suitableFor: ['GT_LAND', 'MT', 'STO'] },
+      { code: 'TRONTON', name: 'Tronton 3-Axle', capacityKg: 20000, capacityCbm: '45.00', lengthM: '8.00', widthM: '2.40', heightM: '2.40', costPerTripIdr: 7500000, axles: 3, wheels: 10, suitableFor: ['GT_LAND', 'MT', 'STO'] },
+      { code: 'TRONTON_WB', name: 'Tronton Wingbox', capacityKg: 20000, capacityCbm: '58.00', lengthM: '9.40', widthM: '2.40', heightM: '2.90', costPerTripIdr: 8500000, axles: 3, wheels: 10, suitableFor: ['GT_LAND', 'MT', 'STO'] },
+      { code: 'CONTAINER_20', name: 'Container 20ft', capacityKg: 25000, capacityCbm: '28.00', lengthM: '5.90', widthM: '2.35', heightM: '2.39', costPerTripIdr: 12000000, axles: 3, wheels: 10, suitableFor: ['GT_SEA'] },
+      { code: 'CONTAINER_40', name: 'Container 40ft', capacityKg: 26500, capacityCbm: '58.00', lengthM: '12.00', widthM: '2.35', heightM: '2.39', costPerTripIdr: 18000000, axles: 3, wheels: 10, suitableFor: ['GT_SEA'] },
+    ])
+    .returning();
+  console.log(`  Seeded ${seededVehicleTypes.length} vehicle types`);
 
   // --- Delivery Orders ---
   const today = new Date().toISOString().split('T')[0];
