@@ -11,6 +11,7 @@ import {
   confirmations,
   vehicles,
 } from '@wmt/db';
+import { BroadcastOrderStatus, ConsignmentPlanStatus } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -31,11 +32,6 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
 
       const conditions: any[] = [];
 
-      // Status filter
-      if (query.status) {
-        conditions.push(eq(broadcastOrders.status, query.status));
-      }
-
       // Category filter
       if (query.category) {
         conditions.push(eq(broadcastOrders.category, query.category));
@@ -46,21 +42,25 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
         conditions.push(eq(broadcastOrders.deliveryDate, query.deliveryDate));
       }
 
-      // Vendor planner: show all open orders + orders claimed by their org
+      // Vendor planner: visibility is open orders + own org's claimed/confirmed
+      // Status filter is applied within that visibility scope
       if (user.role === 'vendor_planner') {
-        if (user.organizationId) {
-          conditions.push(
-            or(
-              eq(broadcastOrders.status, 'open'),
+        const visibilityCondition = user.organizationId
+          ? or(
+              eq(broadcastOrders.status, BroadcastOrderStatus.OPEN),
               eq(broadcastOrders.claimedByOrgId, user.organizationId),
-            ),
-          );
+            )
+          : eq(broadcastOrders.status, BroadcastOrderStatus.OPEN);
+
+        if (query.status) {
+          conditions.push(and(visibilityCondition, eq(broadcastOrders.status, query.status)));
         } else {
-          // Vendor planner without org can only see open orders
-          conditions.push(eq(broadcastOrders.status, 'open'));
+          conditions.push(visibilityCondition);
         }
+      } else if (query.status) {
+        // ffi_admin / ffi_planner see all — just apply status filter
+        conditions.push(eq(broadcastOrders.status, query.status));
       }
-      // ffi_admin / ffi_planner see all — no additional conditions
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -79,6 +79,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
             status: broadcastOrders.status,
             round: broadcastOrders.round,
             expiresAt: broadcastOrders.expiresAt,
+            claimedByOrgId: broadcastOrders.claimedByOrgId,
             claimedAt: broadcastOrders.claimedAt,
             detailsDeadline: broadcastOrders.detailsDeadline,
             plantName: plants.name,
@@ -178,7 +179,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
       const updated = await db
         .update(broadcastOrders)
         .set({
-          status: 'claimed',
+          status: BroadcastOrderStatus.CLAIMED,
           claimedByOrgId: user.organizationId,
           claimedByUserId: user.id,
           claimedAt: new Date(),
@@ -188,7 +189,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
         .where(
           and(
             eq(broadcastOrders.id, params.id),
-            eq(broadcastOrders.status, 'open'),
+            eq(broadcastOrders.status, BroadcastOrderStatus.OPEN),
           ),
         )
         .returning();
@@ -229,7 +230,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
         return { error: 'Broadcast order not found' };
       }
 
-      if (order.status !== 'claimed') {
+      if (order.status !== BroadcastOrderStatus.CLAIMED) {
         set.status = 400;
         return { error: `Cannot confirm broadcast order with status '${order.status}'. Must be 'claimed'.` };
       }
@@ -245,11 +246,11 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
         return { error: 'Details deadline has passed. The order may be reassigned.' };
       }
 
-      // Update broadcast order status to 'confirmed'
+      // Update broadcast order status to confirmed
       const [updatedOrder] = await db
         .update(broadcastOrders)
         .set({
-          status: 'confirmed',
+          status: BroadcastOrderStatus.CONFIRMED,
           updatedAt: new Date(),
         })
         .where(eq(broadcastOrders.id, params.id))
@@ -263,7 +264,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
           transporterOrgId: order.claimedByOrgId!,
           allocationDate: order.deliveryDate,
           allocationBatch: 'broadcast',
-          status: 'confirmed',
+          status: 'confirmed' as const,
         })
         .returning();
 
@@ -312,7 +313,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
         .where(
           and(
             eq(broadcastOrders.consignmentPlanId, order.consignmentPlanId),
-            ne(broadcastOrders.status, 'confirmed'),
+            ne(broadcastOrders.status, BroadcastOrderStatus.CONFIRMED),
           ),
         );
 
@@ -320,7 +321,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
         // All broadcast orders are confirmed — mark the consignment plan as fulfilled
         await db
           .update(consignmentPlans)
-          .set({ status: 'fulfilled', updatedAt: new Date() })
+          .set({ status: ConsignmentPlanStatus.FULFILLED, updatedAt: new Date() })
           .where(eq(consignmentPlans.id, order.consignmentPlanId));
       }
 
@@ -358,7 +359,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
         return { error: 'Broadcast order not found' };
       }
 
-      if (order.status !== 'claimed') {
+      if (order.status !== BroadcastOrderStatus.CLAIMED) {
         set.status = 400;
         return { error: `Cannot reassign broadcast order with status '${order.status}'. Must be 'claimed'.` };
       }
@@ -368,7 +369,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
       const [updated] = await db
         .update(broadcastOrders)
         .set({
-          status: 'open',
+          status: BroadcastOrderStatus.OPEN,
           claimedByOrgId: null,
           claimedByUserId: null,
           claimedAt: null,

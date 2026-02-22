@@ -44,6 +44,7 @@ interface BroadcastOrder {
   status: string;
   round: number;
   expiresAt: string;
+  claimedByOrgId: string | null;
   claimedAt: string | null;
   detailsDeadline: string | null;
   plantName: string;
@@ -80,6 +81,8 @@ export function BroadcastOrdersPage() {
   const [pickupDate, setPickupDate] = useState('');
   const [pickupTime, setPickupTime] = useState('');
   const [etaMdc, setEtaMdc] = useState('');
+  const [closingDate, setClosingDate] = useState('');
+  const [etdVessel, setEtdVessel] = useState('');
   const [now, setNow] = useState(new Date());
 
   const queryClient = useQueryClient();
@@ -104,6 +107,8 @@ export function BroadcastOrdersPage() {
     setPickupDate('');
     setPickupTime('');
     setEtaMdc('');
+    setClosingDate('');
+    setEtdVessel('');
   }
 
   const { data, isLoading, refetch } = useQuery({
@@ -268,7 +273,7 @@ export function BroadcastOrdersPage() {
                       )}
                       {user?.role === 'vendor_planner' &&
                         order.status === 'claimed' &&
-                        order.claimedByOrgName && (
+                        order.claimedByOrgId === user.organizationId && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -408,6 +413,26 @@ export function BroadcastOrdersPage() {
                 onChange={(e) => setEtaMdc(e.target.value)}
               />
             </div>
+            {selectedOrder?.category === 'GT_SEA' && (
+              <>
+                <div className="space-y-2">
+                  <Label>Closing Date (optional)</Label>
+                  <Input
+                    type="date"
+                    value={closingDate}
+                    onChange={(e) => setClosingDate(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>ETD Vessel (optional)</Label>
+                  <Input
+                    type="date"
+                    value={etdVessel}
+                    onChange={(e) => setEtdVessel(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
           </div>
           <DialogFooter>
             <Button
@@ -428,6 +453,8 @@ export function BroadcastOrdersPage() {
                   pickupTime,
                 };
                 if (etaMdc) body.etaMdc = etaMdc;
+                if (closingDate) body.closingDate = closingDate;
+                if (etdVessel) body.etdVessel = etdVessel;
                 confirmMutation.mutate({ id: selectedOrder.id, body });
               }}
               disabled={confirmMutation.isPending || !vehiclePlate || !pickupDate || !pickupTime}

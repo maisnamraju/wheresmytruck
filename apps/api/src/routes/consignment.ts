@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and, inArray, sql } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { products, vehicleTypes, consignmentPlans, consignmentPlanItems, deliveryOrders, broadcastOrders } from '@wmt/db';
+import { BroadcastOrderStatus, ConsignmentPlanStatus } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -320,7 +321,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
         set.status = 404;
         return { error: 'Consignment plan not found' };
       }
-      if (plan.status !== 'ordered') {
+      if (plan.status !== ConsignmentPlanStatus.ORDERED) {
         set.status = 400;
         return { error: 'Only ordered plans can be broadcast' };
       }
@@ -346,6 +347,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
         .from(deliveryOrders)
         .where(
           and(
+            sql`${deliveryOrders.doNumber} like 'DO-CSG-%'`,
             eq(deliveryOrders.plantId, plan.plantId),
             eq(deliveryOrders.distributorId, plan.distributorId),
           ),
@@ -411,7 +413,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
             weightKg: slotWeight.toFixed(4),
             volumeCbm: slotVolume.toFixed(6),
             deliveryDate: body.deliveryDate,
-            status: 'open',
+            status: BroadcastOrderStatus.OPEN,
             round: 1,
             expiresAt,
             createdBy: user.id,
@@ -426,7 +428,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
 
       await db
         .update(consignmentPlans)
-        .set({ status: 'broadcasting', updatedAt: new Date() })
+        .set({ status: ConsignmentPlanStatus.BROADCASTING, updatedAt: new Date() })
         .where(eq(consignmentPlans.id, params.id));
 
       set.status = 201;
