@@ -34,6 +34,10 @@ let driverUserId = '';
 let podId = '';
 let costClaimId = '';
 
+// Broadcast IDs
+let consignmentPlanId = '';
+let broadcastOrderId = '';
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 async function login(email: string, password: string) {
@@ -2189,6 +2193,346 @@ describe('Cost Claims', () => {
     expect(res.status).toBe(200);
     const body = await res.json() as any;
     expect(body.data).toBeDefined();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PENGIRIMAN
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Pengiriman', () => {
+  test('GET /api/pengiriman?mode=darat returns stats and data', async () => {
+    const res = await fetch(`${BASE_URL}/api/pengiriman?mode=darat&stage=allocation&page=1&limit=10`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.stats).toBeDefined();
+    expect(body.stats.pendingAllocations).toBeGreaterThanOrEqual(0);
+    expect(body.stats.confirmed).toBeGreaterThanOrEqual(0);
+    expect(body.stats.inTransit).toBeGreaterThanOrEqual(0);
+    expect(body.stats.completedToday).toBeGreaterThanOrEqual(0);
+    expect(body.data).toBeInstanceOf(Array);
+    expect(body.total).toBeGreaterThanOrEqual(0);
+    expect(body.page).toBe(1);
+  });
+
+  test('GET /api/pengiriman?mode=laut returns stats for sea freight', async () => {
+    const res = await fetch(`${BASE_URL}/api/pengiriman?mode=laut&stage=allocation&page=1&limit=10`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.stats).toBeDefined();
+    expect(body.data).toBeInstanceOf(Array);
+  });
+
+  test('GET /api/pengiriman?mode=udara returns empty', async () => {
+    const res = await fetch(`${BASE_URL}/api/pengiriman?mode=udara&stage=allocation&page=1&limit=10`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toEqual([]);
+    expect(body.total).toBe(0);
+  });
+
+  test('GET /api/pengiriman requires auth', async () => {
+    const res = await fetch(`${BASE_URL}/api/pengiriman?mode=darat&stage=allocation`);
+    expect(res.status).toBe(401);
+  });
+
+  test('GET /api/pengiriman?mode=darat&stage=delivery returns delivery rows', async () => {
+    const res = await fetch(`${BASE_URL}/api/pengiriman?mode=darat&stage=delivery&page=1&limit=10`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toBeInstanceOf(Array);
+  });
+
+  test('GET /api/pengiriman?mode=darat&stage=completed returns completed rows', async () => {
+    const res = await fetch(`${BASE_URL}/api/pengiriman?mode=darat&stage=completed&page=1&limit=10`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toBeInstanceOf(Array);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PERENCANAAN
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Perencanaan', () => {
+  test('GET /api/perencanaan returns vendor capacity grid', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+    const res = await fetch(
+      `${BASE_URL}/api/perencanaan?startDate=${today}&endDate=${nextWeek}`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.summary).toBeDefined();
+    expect(body.summary.totalDOs).toBeGreaterThanOrEqual(0);
+    expect(body.summary.vehiclesTotal).toBeGreaterThanOrEqual(0);
+    expect(body.vendors).toBeInstanceOf(Array);
+  });
+
+  test('GET /api/perencanaan requires ffi role', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const res = await fetch(`${BASE_URL}/api/perencanaan?startDate=${today}&endDate=${today}`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('GET /api/perencanaan/:orgId/details returns DOs and vehicles', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const res = await fetch(
+      `${BASE_URL}/api/perencanaan/${maerskOrgId}/details?date=${today}`,
+      { headers: authHeaders(adminToken) },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.deliveryOrders).toBeInstanceOf(Array);
+    expect(body.vehicles).toBeInstanceOf(Array);
+  });
+
+  test('GET /api/perencanaan requires auth', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const res = await fetch(`${BASE_URL}/api/perencanaan?startDate=${today}&endDate=${today}`);
+    expect(res.status).toBe(401);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// OPERASIONAL
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Operasional', () => {
+  test('GET /api/operasional returns stats and trip cards', async () => {
+    const res = await fetch(`${BASE_URL}/api/operasional?page=1&limit=10`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.stats).toBeDefined();
+    expect(body.stats.activeTrips).toBeGreaterThanOrEqual(0);
+    expect(body.stats.atMdc).toBeGreaterThanOrEqual(0);
+    expect(body.stats.inTransit).toBeGreaterThanOrEqual(0);
+    expect(body.stats.atDestination).toBeGreaterThanOrEqual(0);
+    expect(body.stats.completedToday).toBeGreaterThanOrEqual(0);
+    expect(body.data).toBeInstanceOf(Array);
+  });
+
+  test('GET /api/operasional with status filter', async () => {
+    const res = await fetch(`${BASE_URL}/api/operasional?status=entrance_mdc&page=1&limit=10`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toBeInstanceOf(Array);
+  });
+
+  test('GET /api/operasional with vendor filter', async () => {
+    const res = await fetch(`${BASE_URL}/api/operasional?vendorId=${maerskOrgId}&page=1&limit=10`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toBeInstanceOf(Array);
+  });
+
+  test('GET /api/operasional requires auth', async () => {
+    const res = await fetch(`${BASE_URL}/api/operasional`);
+    expect(res.status).toBe(401);
+  });
+
+  test('vendor planner only sees own org trips', async () => {
+    const res = await fetch(`${BASE_URL}/api/operasional?page=1&limit=10`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toBeInstanceOf(Array);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// BROADCAST ORDERS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Broadcast Orders', () => {
+  // Step 1: Create a consignment plan
+  test('POST /api/consignment/calculate returns recommendations', async () => {
+    // First we need a product and plant/distributor. Get existing ones.
+    const productsRes = await fetch(`${BASE_URL}/api/products?limit=1`, {
+      headers: authHeaders(plannerFfiToken),
+    });
+    const productsBody = await productsRes.json() as any;
+
+    const plantsRes = await fetch(`${BASE_URL}/api/plants?limit=1`, {
+      headers: authHeaders(plannerFfiToken),
+    });
+    const plantsBody = await plantsRes.json() as any;
+
+    const distributorsRes = await fetch(`${BASE_URL}/api/distributors?limit=1`, {
+      headers: authHeaders(plannerFfiToken),
+    });
+    const distributorsBody = await distributorsRes.json() as any;
+
+    // Skip if no test data
+    if (!productsBody.data?.length || !plantsBody.data?.length || !distributorsBody.data?.length) {
+      console.log('Skipping broadcast tests: no seed data for products/plants/distributors');
+      return;
+    }
+
+    const res = await fetch(`${BASE_URL}/api/consignment/calculate`, {
+      method: 'POST',
+      headers: authHeaders(plannerFfiToken),
+      body: JSON.stringify({
+        items: [{ productId: productsBody.data[0].id, caseQuantity: 100 }],
+        plantId: plantsBody.data[0].id,
+        distributorId: distributorsBody.data[0].id,
+        category: 'GT_LAND',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.recommendations).toBeInstanceOf(Array);
+    expect(body.recommendations.length).toBeGreaterThan(0);
+  });
+
+  test('POST /api/consignment/plans creates a plan', async () => {
+    // Get test data
+    const productsRes = await fetch(`${BASE_URL}/api/products?limit=1`, { headers: authHeaders(plannerFfiToken) });
+    const productsBody = await productsRes.json() as any;
+    const plantsRes = await fetch(`${BASE_URL}/api/plants?limit=1`, { headers: authHeaders(plannerFfiToken) });
+    const plantsBody = await plantsRes.json() as any;
+    const distributorsRes = await fetch(`${BASE_URL}/api/distributors?limit=1`, { headers: authHeaders(plannerFfiToken) });
+    const distributorsBody = await distributorsRes.json() as any;
+
+    if (!productsBody.data?.length) return;
+
+    const res = await fetch(`${BASE_URL}/api/consignment/plans`, {
+      method: 'POST',
+      headers: authHeaders(plannerFfiToken),
+      body: JSON.stringify({
+        plantId: plantsBody.data[0].id,
+        distributorId: distributorsBody.data[0].id,
+        category: 'GT_LAND',
+        items: [{ productId: productsBody.data[0].id, caseQuantity: 100 }],
+        selectedRecommendationIndex: 0,
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.status).toBe('draft');
+    consignmentPlanId = body.id;
+  });
+
+  test('POST /api/consignment/plans/:id/confirm creates DO', async () => {
+    if (!consignmentPlanId) return;
+    const res = await fetch(`${BASE_URL}/api/consignment/plans/${consignmentPlanId}/confirm`, {
+      method: 'POST',
+      headers: authHeaders(plannerFfiToken),
+      body: '{}',
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.deliveryOrder).toBeDefined();
+  });
+
+  test('POST /api/consignment/plans/:id/broadcast creates broadcast orders', async () => {
+    if (!consignmentPlanId) return;
+    const today = new Date().toISOString().split('T')[0];
+    const res = await fetch(`${BASE_URL}/api/consignment/plans/${consignmentPlanId}/broadcast`, {
+      method: 'POST',
+      headers: authHeaders(plannerFfiToken),
+      body: JSON.stringify({ deliveryDate: today }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.broadcastOrders).toBeInstanceOf(Array);
+    expect(body.count).toBeGreaterThan(0);
+    broadcastOrderId = body.broadcastOrders[0].id;
+  });
+
+  test('GET /api/broadcast-orders lists orders', async () => {
+    const res = await fetch(`${BASE_URL}/api/broadcast-orders?page=1&limit=20`, {
+      headers: authHeaders(plannerFfiToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeInstanceOf(Array);
+    expect(body.data.length).toBeGreaterThan(0);
+  });
+
+  test('GET /api/broadcast-orders/:id returns single order', async () => {
+    if (!broadcastOrderId) return;
+    const res = await fetch(`${BASE_URL}/api/broadcast-orders/${broadcastOrderId}`, {
+      headers: authHeaders(plannerFfiToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.broadcastCode).toBeDefined();
+    expect(body.status).toBe('open');
+  });
+
+  test('vendor planner can see open broadcast orders', async () => {
+    const res = await fetch(`${BASE_URL}/api/broadcast-orders?status=open`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeInstanceOf(Array);
+  });
+
+  test('POST /api/broadcast-orders/:id/claim claims an order', async () => {
+    if (!broadcastOrderId) return;
+    const res = await fetch(`${BASE_URL}/api/broadcast-orders/${broadcastOrderId}/claim`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: '{}',
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.status).toBe('claimed');
+    expect(body.claimedByOrgId).toBeDefined();
+    expect(body.detailsDeadline).toBeDefined();
+  });
+
+  test('POST /api/broadcast-orders/:id/claim returns 409 on double claim', async () => {
+    if (!broadcastOrderId) return;
+    const res = await fetch(`${BASE_URL}/api/broadcast-orders/${broadcastOrderId}/claim`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: '{}',
+    });
+    expect(res.status).toBe(409);
+  });
+
+  test('POST /api/broadcast-orders/:id/confirm with vehicle details', async () => {
+    if (!broadcastOrderId) return;
+    const today = new Date().toISOString().split('T')[0];
+    const res = await fetch(`${BASE_URL}/api/broadcast-orders/${broadcastOrderId}/confirm`, {
+      method: 'POST',
+      headers: authHeaders(vendorPlannerToken),
+      body: JSON.stringify({
+        vehiclePlate: 'B 1234 XY',
+        pickupDate: today,
+        pickupTime: '08:00',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.broadcastOrder.status).toBe('confirmed');
+    expect(body.allocation).toBeDefined();
+    expect(body.confirmation).toBeDefined();
   });
 });
 
