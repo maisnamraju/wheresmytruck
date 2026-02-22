@@ -11,3 +11,4 @@ export { deliveryStatuses, deliveryStatusLogs } from './delivery-statuses';
 export { podDocuments } from './pod-documents';
 export { costClaims } from './cost-claims';
 export { products } from './products';
+export { vehicleTypes } from './vehicle-types';
