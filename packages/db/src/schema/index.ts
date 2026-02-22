@@ -12,3 +12,4 @@ export { podDocuments } from './pod-documents';
 export { costClaims } from './cost-claims';
 export { products } from './products';
 export { vehicleTypes } from './vehicle-types';
+export { consignmentPlans, consignmentPlanItems } from './consignment-plans';
