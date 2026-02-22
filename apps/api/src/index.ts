@@ -15,6 +15,11 @@ import { dashboardRoutes } from './routes/dashboard';
 import { trackingRoutes } from './routes/tracking';
 import { podRoutes } from './routes/pod';
 import { costClaimRoutes } from './routes/cost-claims';
+import { pengirimanRoutes } from './routes/pengiriman';
+import { perencanaanRoutes } from './routes/perencanaan';
+import { operasionalRoutes } from './routes/operasional';
+import { productRoutes } from './routes/products';
+import { vehicleTypeRoutes } from './routes/vehicle-types';
 import { startAllocationExpiryCron } from './cron/allocation-expiry';
 
 const app = new Elysia()
@@ -40,6 +45,11 @@ const app = new Elysia()
       .use(trackingRoutes)
       .use(podRoutes)
       .use(costClaimRoutes)
+      .use(pengirimanRoutes)
+      .use(perencanaanRoutes)
+      .use(operasionalRoutes)
+      .use(productRoutes)
+      .use(vehicleTypeRoutes)
   )
   .onError(({ code, error, set }) => {
     if (code === 'VALIDATION') {
