@@ -20,6 +20,7 @@ import { perencanaanRoutes } from './routes/perencanaan';
 import { operasionalRoutes } from './routes/operasional';
 import { productRoutes } from './routes/products';
 import { vehicleTypeRoutes } from './routes/vehicle-types';
+import { consignmentRoutes } from './routes/consignment';
 import { startAllocationExpiryCron } from './cron/allocation-expiry';
 
 const app = new Elysia()
@@ -50,6 +51,7 @@ const app = new Elysia()
       .use(operasionalRoutes)
       .use(productRoutes)
       .use(vehicleTypeRoutes)
+      .use(consignmentRoutes)
   )
   .onError(({ code, error, set }) => {
     if (code === 'VALIDATION') {
