@@ -12,6 +12,9 @@ export {
   CostClaimStatus,
   VALID_TRANSITIONS,
   S3_BUCKETS,
+  ProductCategory,
+  ConsignmentPlanStatus,
+  LOADING_EFFICIENCY_FACTOR,
 } from './constants.js';
 
 // Schemas

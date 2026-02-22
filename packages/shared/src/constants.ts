@@ -96,3 +96,21 @@ export const S3_BUCKETS = {
   driverDocs: 'driver-docs',
   exports: 'exports',
 } as const;
+
+export const ProductCategory = {
+  UHT_MILK: 'uht_milk',
+  CONDENSED_MILK: 'condensed_milk',
+  POWDERED_MILK: 'powdered_milk',
+  GROWING_UP_MILK: 'growing_up_milk',
+  MATERNAL_MILK: 'maternal_milk',
+} as const;
+export type ProductCategory = (typeof ProductCategory)[keyof typeof ProductCategory];
+
+export const ConsignmentPlanStatus = {
+  DRAFT: 'draft',
+  CONFIRMED: 'confirmed',
+  ORDERED: 'ordered',
+} as const;
+export type ConsignmentPlanStatus = (typeof ConsignmentPlanStatus)[keyof typeof ConsignmentPlanStatus];
+
+export const LOADING_EFFICIENCY_FACTOR = 0.85;
