@@ -82,6 +82,8 @@ const navigation: NavItem[] = [
       { label: 'Vehicles', href: '/master/vehicles', icon: CarFront },
       { label: 'Distributors', href: '/master/distributors', icon: Store },
       { label: 'Plants', href: '/master/plants', icon: Factory },
+      { label: 'Products', href: '/master/products', icon: Package },
+      { label: 'Vehicle Types', href: '/master/vehicle-types', icon: Truck },
     ],
   },
 ];

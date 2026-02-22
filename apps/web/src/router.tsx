@@ -11,6 +11,8 @@ import { DashboardPage } from '@/pages/dashboard';
 import { OrganizationsPage } from '@/pages/master/organizations';
 import { UsersPage } from '@/pages/master/users';
 import { VehiclesPage } from '@/pages/master/vehicles';
+import { ProductsPage } from '@/pages/master/products';
+import { VehicleTypesPage } from '@/pages/master/vehicle-types';
 import { DistributorsPage } from '@/pages/master/distributors';
 import { PlantsPage } from '@/pages/master/plants';
 import { AllocationsPage } from '@/pages/allocations';
@@ -18,6 +20,9 @@ import { ConfirmationsPage } from '@/pages/confirmations';
 import DeliveryStatusPage from '@/pages/delivery-status';
 import { PodPage } from '@/pages/pod';
 import { CostClaimsPage } from '@/pages/cost-claims';
+import { PengirimanPage } from '@/pages/pengiriman';
+import { PerencanaanPage } from '@/pages/perencanaan';
+import { OperasionalPage } from '@/pages/operasional';
 import { useAuthStore } from '@/stores/auth';
 
 // Root route
@@ -102,6 +107,18 @@ const masterPlantsRoute = createRoute({
   component: PlantsPage,
 });
 
+const masterProductsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/master/products',
+  component: ProductsPage,
+});
+
+const masterVehicleTypesRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/master/vehicle-types',
+  component: VehicleTypesPage,
+});
+
 // Phase 2 routes
 const allocationsRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -135,6 +152,37 @@ const costClaimsRoute = createRoute({
   component: CostClaimsPage,
 });
 
+// Phase 4 routes
+const pengirimanDaratRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/pengiriman/darat',
+  component: () => <PengirimanPage mode="darat" />,
+});
+
+const pengirimanLautRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/pengiriman/laut',
+  component: () => <PengirimanPage mode="laut" />,
+});
+
+const pengirimanUdaraRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/pengiriman/udara',
+  component: () => <PengirimanPage mode="udara" />,
+});
+
+const perencanaanRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/perencanaan',
+  component: PerencanaanPage,
+});
+
+const operasionalRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/operasional',
+  component: OperasionalPage,
+});
+
 // Build the route tree
 const routeTree = rootRoute.addChildren([
   indexRoute,
@@ -146,11 +194,18 @@ const routeTree = rootRoute.addChildren([
     masterVehiclesRoute,
     masterDistributorsRoute,
     masterPlantsRoute,
+    masterProductsRoute,
+    masterVehicleTypesRoute,
     allocationsRoute,
     confirmationsRoute,
     deliveryStatusRoute,
     podRoute,
     costClaimsRoute,
+    pengirimanDaratRoute,
+    pengirimanLautRoute,
+    pengirimanUdaraRoute,
+    perencanaanRoute,
+    operasionalRoute,
   ]),
 ]);
 
