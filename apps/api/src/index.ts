@@ -24,6 +24,7 @@ import { consignmentRoutes } from './routes/consignment';
 import { gpsRoutes } from './routes/gps';
 import { broadcastOrderRoutes } from './routes/broadcast-orders';
 import { startAllocationExpiryCron } from './cron/allocation-expiry';
+import { startBroadcastOrderExpiryCron } from './cron/broadcast-order-expiry';
 
 const app = new Elysia()
   .use(cors({
@@ -76,5 +77,6 @@ console.log(`🚛 Where's My Truck API running on port ${app.server?.port}`);
 
 // Start background cron jobs
 startAllocationExpiryCron();
+startBroadcastOrderExpiryCron();
 
 export type App = typeof app;
