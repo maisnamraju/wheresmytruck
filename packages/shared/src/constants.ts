@@ -110,7 +110,17 @@ export const ConsignmentPlanStatus = {
   DRAFT: 'draft',
   CONFIRMED: 'confirmed',
   ORDERED: 'ordered',
+  BROADCASTING: 'broadcasting',
+  FULFILLED: 'fulfilled',
 } as const;
 export type ConsignmentPlanStatus = (typeof ConsignmentPlanStatus)[keyof typeof ConsignmentPlanStatus];
+
+export const BroadcastOrderStatus = {
+  OPEN: 'open',
+  CLAIMED: 'claimed',
+  CONFIRMED: 'confirmed',
+  EXPIRED: 'expired',
+} as const;
+export type BroadcastOrderStatus = (typeof BroadcastOrderStatus)[keyof typeof BroadcastOrderStatus];
 
 export const LOADING_EFFICIENCY_FACTOR = 0.85;
