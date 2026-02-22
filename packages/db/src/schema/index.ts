@@ -8,3 +8,5 @@ export { allocations } from './allocations';
 export { confirmations } from './confirmations';
 export { trips, tripOrders } from './trips';
 export { deliveryStatuses, deliveryStatusLogs } from './delivery-statuses';
+export { podDocuments } from './pod-documents';
+export { costClaims } from './cost-claims';

@@ -30,6 +30,10 @@ let tripId = '';
 let deliveryStatusId = '';
 let driverUserId = '';
 
+// Phase 5 IDs
+let podId = '';
+let costClaimId = '';
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 async function login(email: string, password: string) {
@@ -1854,6 +1858,332 @@ describe('Tracking', () => {
 
   test('vendor planner is scoped to own org', async () => {
     const res = await fetch(`${BASE_URL}/api/tracking`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// POD (Proof of Delivery)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('POD', () => {
+  test('lists POD documents', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.total).toBeGreaterThanOrEqual(1); // seeded POD
+  });
+
+  test('gets POD stats', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod/stats`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.submitted).toBeGreaterThanOrEqual(1);
+    expect(typeof body.verified).toBe('number');
+    expect(typeof body.rejected).toBe('number');
+  });
+
+  test('filters PODs by status', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod?status=submitted`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    if (body.data.length > 0) {
+      expect(body.data.every((p: any) => p.status === 'submitted')).toBe(true);
+    }
+  });
+
+  test('submits new POD as driver', async () => {
+    // First get a DO ID
+    const doRes = await fetch(`${BASE_URL}/api/delivery-orders`, {
+      headers: authHeaders(driverToken),
+    });
+    const doBody = await doRes.json() as any;
+    const doId = doBody.data[0].id;
+
+    const res = await fetch(`${BASE_URL}/api/pod`, {
+      method: 'POST',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({
+        deliveryOrderId: doId,
+        doNumber: '814536650',
+        distributorName: 'PT Distribusi Test',
+        vehiclePlate: 'B 1234 XYZ',
+        documentKey: 'pod-documents/test-pod.jpg',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json() as any;
+    expect(body.id).toBeDefined();
+    expect(body.status).toBe('submitted');
+    podId = body.id;
+  });
+
+  test('gets single POD by ID', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod/${podId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(podId);
+  });
+
+  test('returns 404 for non-existent POD', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod/00000000-0000-0000-0000-000000000000`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  test('admin verifies POD', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod/${podId}/verify`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.status).toBe('verified');
+    expect(body.verifiedBy).toBeDefined();
+    expect(body.verifiedAt).toBeDefined();
+  });
+
+  test('cannot verify already verified POD', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod/${podId}/verify`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  test('admin rejects a submitted POD', async () => {
+    // Submit another POD first
+    const doRes = await fetch(`${BASE_URL}/api/delivery-orders`, {
+      headers: authHeaders(driverToken),
+    });
+    const doBody = await doRes.json() as any;
+
+    const submitRes = await fetch(`${BASE_URL}/api/pod`, {
+      method: 'POST',
+      headers: authHeaders(driverToken),
+      body: JSON.stringify({
+        deliveryOrderId: doBody.data[0].id,
+        doNumber: '814536650',
+        distributorName: 'PT Reject Test',
+        vehiclePlate: 'B 5678 ABC',
+        documentKey: 'pod-documents/test-reject.jpg',
+      }),
+    });
+    const submitBody = await submitRes.json() as any;
+
+    const res = await fetch(`${BASE_URL}/api/pod/${submitBody.id}/reject`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({ rejectionReason: 'Document is blurry' }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.status).toBe('rejected');
+    expect(body.rejectionReason).toBe('Document is blurry');
+  });
+
+  test('requires authentication', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod`);
+    expect(res.status).toBe(401);
+  });
+
+  test('vendor planner is scoped to own org', async () => {
+    const res = await fetch(`${BASE_URL}/api/pod`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// COST CLAIMS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('Cost Claims', () => {
+  test('lists cost claims', async () => {
+    const res = await fetch(`${BASE_URL}/api/cost-claims`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.data).toBeDefined();
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.total).toBeGreaterThanOrEqual(1); // seeded claim
+  });
+
+  test('gets cost claim stats', async () => {
+    const res = await fetch(`${BASE_URL}/api/cost-claims/stats`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(typeof body.pending).toBe('number');
+    expect(typeof body.approved).toBe('number');
+    expect(typeof body.rejected).toBe('number');
+    expect(body.totalAmount).toBeDefined();
+  });
+
+  test('filters claims by status', async () => {
+    const res = await fetch(`${BASE_URL}/api/cost-claims?status=pending`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    if (body.data.length > 0) {
+      expect(body.data.every((c: any) => c.status === 'pending')).toBe(true);
+    }
+  });
+
+  test('filters claims by type', async () => {
+    const res = await fetch(`${BASE_URL}/api/cost-claims?claimType=overnight`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    if (body.data.length > 0) {
+      expect(body.data.every((c: any) => c.claimType === 'overnight')).toBe(true);
+    }
+  });
+
+  test('submits new cost claim as vendor planner', async () => {
+    // Get a trip ID from the seeded data
+    const trackingRes = await fetch(`${BASE_URL}/api/tracking`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    const trackingBody = await trackingRes.json() as any;
+    const seedTripId = trackingBody.data.find((r: any) => r.tripCode)?.tripCode;
+
+    // Get trips list to find trip ID
+    const claimsRes = await fetch(`${BASE_URL}/api/cost-claims`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    const claimsBody = await claimsRes.json() as any;
+    const existingTripId = claimsBody.data[0]?.tripId;
+
+    if (existingTripId) {
+      const res = await fetch(`${BASE_URL}/api/cost-claims`, {
+        method: 'POST',
+        headers: authHeaders(vendorPlannerToken),
+        body: JSON.stringify({
+          tripId: existingTripId,
+          claimType: 'toll',
+          amount: 125000,
+          description: 'Toll road Jakarta-Bandung',
+          documentKeys: ['pod-documents/toll-receipt.jpg'],
+        }),
+      });
+      expect(res.status).toBe(201);
+      const body = await res.json() as any;
+      expect(body.id).toBeDefined();
+      expect(body.status).toBe('pending');
+      expect(body.claimType).toBe('toll');
+      costClaimId = body.id;
+    }
+  });
+
+  test('gets single claim by ID', async () => {
+    if (!costClaimId) return;
+    const res = await fetch(`${BASE_URL}/api/cost-claims/${costClaimId}`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.id).toBe(costClaimId);
+  });
+
+  test('returns 404 for non-existent claim', async () => {
+    const res = await fetch(`${BASE_URL}/api/cost-claims/00000000-0000-0000-0000-000000000000`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  test('admin approves cost claim', async () => {
+    if (!costClaimId) return;
+    const res = await fetch(`${BASE_URL}/api/cost-claims/${costClaimId}/approve`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({ reviewNotes: 'Approved - receipt verified' }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as any;
+    expect(body.status).toBe('approved');
+    expect(body.reviewNotes).toBe('Approved - receipt verified');
+    expect(body.reviewedBy).toBeDefined();
+  });
+
+  test('cannot approve already approved claim', async () => {
+    if (!costClaimId) return;
+    const res = await fetch(`${BASE_URL}/api/cost-claims/${costClaimId}/approve`, {
+      method: 'PATCH',
+      headers: authHeaders(adminToken),
+      body: JSON.stringify({}),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  test('admin rejects a pending claim', async () => {
+    // Get the seeded claim which should still be pending
+    const listRes = await fetch(`${BASE_URL}/api/cost-claims?status=pending`, {
+      headers: authHeaders(adminToken),
+    });
+    const listBody = await listRes.json() as any;
+
+    if (listBody.data.length > 0) {
+      const claimToReject = listBody.data[0].id;
+      const res = await fetch(`${BASE_URL}/api/cost-claims/${claimToReject}/reject`, {
+        method: 'PATCH',
+        headers: authHeaders(adminToken),
+        body: JSON.stringify({ reviewNotes: 'Insufficient documentation' }),
+      });
+      expect(res.status).toBe(200);
+      const body = await res.json() as any;
+      expect(body.status).toBe('rejected');
+      expect(body.reviewNotes).toBe('Insufficient documentation');
+    }
+  });
+
+  test('vendor planner cannot approve claims', async () => {
+    const listRes = await fetch(`${BASE_URL}/api/cost-claims`, {
+      headers: authHeaders(vendorPlannerToken),
+    });
+    const listBody = await listRes.json() as any;
+    if (listBody.data.length > 0) {
+      const res = await fetch(`${BASE_URL}/api/cost-claims/${listBody.data[0].id}/approve`, {
+        method: 'PATCH',
+        headers: authHeaders(vendorPlannerToken),
+        body: JSON.stringify({}),
+      });
+      expect(res.status).toBe(403);
+    }
+  });
+
+  test('requires authentication', async () => {
+    const res = await fetch(`${BASE_URL}/api/cost-claims`);
+    expect(res.status).toBe(401);
+  });
+
+  test('vendor planner is scoped to own org', async () => {
+    const res = await fetch(`${BASE_URL}/api/cost-claims`, {
       headers: authHeaders(vendorPlannerToken),
     });
     expect(res.status).toBe(200);

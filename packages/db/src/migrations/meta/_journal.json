@@ -22,6 +22,13 @@
       "when": 1771717697809,
       "tag": "0002_first_bulldozer",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1771719531372,
+      "tag": "0003_jazzy_photon",
+      "breakpoints": true
     }
   ]
 }

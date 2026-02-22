@@ -12,12 +12,16 @@ import {
   tripOrders,
   deliveryStatuses,
   deliveryStatusLogs,
+  podDocuments,
+  costClaims,
 } from './schema';
 
 async function seed() {
   console.log('Seeding database...');
 
   // Clean existing data (order matters for FK constraints)
+  await db.delete(costClaims);
+  await db.delete(podDocuments);
   await db.delete(deliveryStatusLogs);
   await db.delete(deliveryStatuses);
   await db.delete(tripOrders);
@@ -389,6 +393,41 @@ async function seed() {
   ]);
 
   console.log('Delivery Statuses seeded');
+
+  // --- POD Documents ---
+  await db.insert(podDocuments).values([
+    {
+      deliveryOrderId: do4.id,
+      tripId: trip1.id,
+      vendorOrgId: maersk.id,
+      distributorId: distSby.id,
+      distributorName: 'PT Distribusi Surabaya Jaya',
+      vehiclePlate: 'B 1234 XYZ',
+      documentKey: 'pod-documents/sample-pod.jpg',
+      status: 'submitted',
+      submittedBy: driver1.id,
+    },
+  ]);
+
+  console.log('POD Documents seeded');
+
+  // --- Cost Claims ---
+  await db.insert(costClaims).values([
+    {
+      tripId: trip1.id,
+      deliveryOrderId: do4.id,
+      vendorOrgId: maersk.id,
+      claimType: 'overnight',
+      amount: '350000',
+      currency: 'IDR',
+      description: 'Driver waited overnight at Surabaya distribution center due to late unloading schedule',
+      documentKeys: ['pod-documents/receipt-overnight.jpg'],
+      status: 'pending',
+      submittedBy: vendorPlanner.id,
+    },
+  ]);
+
+  console.log('Cost Claims seeded');
   console.log('Seeding complete!');
   process.exit(0);
 }

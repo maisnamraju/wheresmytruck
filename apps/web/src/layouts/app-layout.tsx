@@ -23,6 +23,8 @@ import {
   ClipboardList,
   CheckCircle,
   Activity,
+  FileText,
+  DollarSign,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -37,6 +39,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAuthStore } from '@/stores/auth';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -64,6 +67,8 @@ const navigation: NavItem[] = [
       { label: 'Allocation', href: '/allocations', icon: ClipboardList },
       { label: 'Confirmation', href: '/confirmations', icon: CheckCircle },
       { label: 'Delivery Status', href: '/delivery-status', icon: Activity },
+      { label: 'Submit Document', href: '/pod', icon: FileText },
+      { label: 'Cost Claims', href: '/cost-claims', icon: DollarSign },
     ],
   },
   { label: 'Perencanaan', icon: Calendar, href: '/perencanaan' },
@@ -79,6 +84,14 @@ const navigation: NavItem[] = [
       { label: 'Plants', href: '/master/plants', icon: Factory },
     ],
   },
+];
+
+// Mobile bottom nav items — key pages for field operations
+const mobileNavItems = [
+  { label: 'Allocate', icon: ClipboardList, href: '/allocations' },
+  { label: 'Confirm', icon: CheckCircle, href: '/confirmations' },
+  { label: 'Delivery', icon: Activity, href: '/delivery-status' },
+  { label: 'POD', icon: FileText, href: '/pod' },
 ];
 
 function SidebarItem({ item }: { item: NavItem }) {
@@ -142,16 +155,86 @@ function SidebarItem({ item }: { item: NavItem }) {
   );
 }
 
+function MobileTopBar() {
+  const { user, logout } = useAuthStore();
+
+  return (
+    <header className="flex h-14 items-center justify-between border-b bg-white px-4">
+      <div className="flex items-center gap-2">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-green-600 text-white font-bold text-xs">
+          W
+        </div>
+        <span className="font-semibold text-gray-900 text-sm">WMT</span>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+            <Avatar className="h-7 w-7">
+              <AvatarFallback className="bg-green-100 text-green-700 text-xs">
+                {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+              </AvatarFallback>
+            </Avatar>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuLabel className="text-xs">{user?.name}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={logout} className="text-red-600 text-xs">
+            <LogOut className="mr-2 h-3 w-3" />
+            Logout
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </header>
+  );
+}
+
+function MobileBottomNav() {
+  const location = useLocation();
+
+  return (
+    <nav className="flex h-16 items-center justify-around border-t bg-white">
+      {mobileNavItems.map((item) => {
+        const isActive = location.pathname === item.href;
+        return (
+          <Link
+            key={item.href}
+            to={item.href}
+            className={cn(
+              'flex flex-col items-center gap-1 px-3 py-2 text-xs transition-colors min-w-[60px]',
+              isActive ? 'text-green-700' : 'text-gray-500'
+            )}
+          >
+            <item.icon className={cn('h-5 w-5', isActive && 'text-green-700')} />
+            <span className={cn(isActive && 'font-medium')}>{item.label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 function getBreadcrumb(pathname: string): string[] {
   const parts = pathname.split('/').filter(Boolean);
   return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1));
 }
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
+  const isMobile = useMediaQuery('(max-width: 768px)');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { user, logout } = useAuthStore();
   const location = useLocation();
   const breadcrumbs = getBreadcrumb(location.pathname);
+
+  if (isMobile) {
+    return (
+      <div className="flex flex-col h-screen bg-gray-50">
+        <MobileTopBar />
+        <main className="flex-1 overflow-y-auto p-4">{children}</main>
+        <MobileBottomNav />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-gray-50">

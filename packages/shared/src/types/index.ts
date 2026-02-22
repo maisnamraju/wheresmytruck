@@ -63,3 +63,13 @@ export type UpdateDeliveryOrderInput = z.infer<typeof updateDeliveryOrderSchema>
 // Confirmation types
 export type ConfirmationCreateInput = z.infer<typeof confirmationCreateSchema>;
 export type ConfirmationUpdateInput = z.infer<typeof confirmationUpdateSchema>;
+
+// POD types
+import type { submitPodSchema, rejectPodSchema } from '../schemas/pod.js';
+export type SubmitPodInput = z.infer<typeof submitPodSchema>;
+export type RejectPodInput = z.infer<typeof rejectPodSchema>;
+
+// Cost claim types
+import type { submitCostClaimSchema, reviewCostClaimSchema } from '../schemas/cost-claim.js';
+export type SubmitCostClaimInput = z.infer<typeof submitCostClaimSchema>;
+export type ReviewCostClaimInput = z.infer<typeof reviewCostClaimSchema>;
