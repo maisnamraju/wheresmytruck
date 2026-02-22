@@ -65,6 +65,12 @@ export {
   consignmentCalculateSchema,
   createConsignmentPlanSchema,
 } from './schemas/consignment.js';
+export {
+  broadcastPlanSchema,
+  claimBroadcastOrderSchema,
+  confirmBroadcastOrderSchema,
+  reassignBroadcastOrderSchema,
+} from './schemas/broadcast-order.js';
 
 // Types
 export type {
@@ -98,4 +104,7 @@ export type {
   UpdateVehicleTypeInput,
   ConsignmentCalculateInput,
   CreateConsignmentPlanInput,
+  BroadcastPlanInput,
+  ConfirmBroadcastOrderInput,
+  ReassignBroadcastOrderInput,
 } from './types/index.js';
