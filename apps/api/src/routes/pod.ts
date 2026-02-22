@@ -33,6 +33,11 @@ export const podRoutes = new Elysia({ prefix: '/pod' })
         conditions.push(eq(podDocuments.vendorOrgId, user.organizationId));
       }
 
+      // Trip filter
+      if (query.tripId) {
+        conditions.push(eq(podDocuments.tripId, query.tripId));
+      }
+
       // Status filter
       if (query.status) {
         conditions.push(eq(podDocuments.status, query.status));
@@ -82,6 +87,7 @@ export const podRoutes = new Elysia({ prefix: '/pod' })
         page: t.Optional(t.String()),
         limit: t.Optional(t.String()),
         status: t.Optional(t.String()),
+        tripId: t.Optional(t.String()),
       }),
     }
   )
