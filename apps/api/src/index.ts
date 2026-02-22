@@ -25,7 +25,7 @@ import { startAllocationExpiryCron } from './cron/allocation-expiry';
 
 const app = new Elysia()
   .use(cors({
-    origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+    origin: (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:5174').split(','),
     credentials: true,
   }))
   .get('/health', () => ({ status: 'ok', timestamp: new Date().toISOString() }))
