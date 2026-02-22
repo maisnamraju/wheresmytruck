@@ -1,0 +1,394 @@
+import { Elysia, t } from 'elysia';
+import { eq, and, count, or, ne } from 'drizzle-orm';
+import { db } from '@wmt/db';
+import {
+  broadcastOrders,
+  consignmentPlans,
+  plants,
+  distributors,
+  organizations,
+  allocations,
+  confirmations,
+  vehicles,
+} from '@wmt/db';
+import { jwtPlugin } from '../middleware/auth';
+import {
+  getPaginationOffset,
+  getSortOrder,
+  paginatedResponse,
+} from '../services/pagination';
+import { createOrGroupTrip } from '../services/trip';
+
+export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
+  .use(jwtPlugin)
+  // GET / — list broadcast orders
+  .get(
+    '/',
+    async ({ query, user }) => {
+      const page = Number(query.page) || 1;
+      const limit = Math.min(Number(query.limit) || 20, 100);
+      const offset = getPaginationOffset(page, limit);
+
+      const conditions: any[] = [];
+
+      // Status filter
+      if (query.status) {
+        conditions.push(eq(broadcastOrders.status, query.status));
+      }
+
+      // Category filter
+      if (query.category) {
+        conditions.push(eq(broadcastOrders.category, query.category));
+      }
+
+      // Delivery date filter
+      if (query.deliveryDate) {
+        conditions.push(eq(broadcastOrders.deliveryDate, query.deliveryDate));
+      }
+
+      // Vendor planner: show all open orders + orders claimed by their org
+      if (user.role === 'vendor_planner') {
+        if (user.organizationId) {
+          conditions.push(
+            or(
+              eq(broadcastOrders.status, 'open'),
+              eq(broadcastOrders.claimedByOrgId, user.organizationId),
+            ),
+          );
+        } else {
+          // Vendor planner without org can only see open orders
+          conditions.push(eq(broadcastOrders.status, 'open'));
+        }
+      }
+      // ffi_admin / ffi_planner see all — no additional conditions
+
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+      const [data, totalResult] = await Promise.all([
+        db
+          .select({
+            id: broadcastOrders.id,
+            broadcastCode: broadcastOrders.broadcastCode,
+            consignmentPlanId: broadcastOrders.consignmentPlanId,
+            vehicleTypeCode: broadcastOrders.vehicleTypeCode,
+            vehicleTypeName: broadcastOrders.vehicleTypeName,
+            category: broadcastOrders.category,
+            weightKg: broadcastOrders.weightKg,
+            volumeCbm: broadcastOrders.volumeCbm,
+            deliveryDate: broadcastOrders.deliveryDate,
+            status: broadcastOrders.status,
+            round: broadcastOrders.round,
+            expiresAt: broadcastOrders.expiresAt,
+            claimedAt: broadcastOrders.claimedAt,
+            detailsDeadline: broadcastOrders.detailsDeadline,
+            plantName: plants.name,
+            plantCode: plants.code,
+            distributorName: distributors.name,
+            distributorCode: distributors.distributorCode,
+            claimedByOrgName: organizations.name,
+          })
+          .from(broadcastOrders)
+          .leftJoin(plants, eq(broadcastOrders.plantId, plants.id))
+          .leftJoin(distributors, eq(broadcastOrders.distributorId, distributors.id))
+          .leftJoin(organizations, eq(broadcastOrders.claimedByOrgId, organizations.id))
+          .where(whereClause)
+          .orderBy(getSortOrder(broadcastOrders.createdAt, 'desc'))
+          .limit(limit)
+          .offset(offset),
+        db
+          .select({ count: count() })
+          .from(broadcastOrders)
+          .where(whereClause),
+      ]);
+
+      return paginatedResponse(data, totalResult[0].count, page, limit);
+    },
+    {
+      auth: true,
+      query: t.Object({
+        page: t.Optional(t.String()),
+        limit: t.Optional(t.String()),
+        status: t.Optional(t.String()),
+        category: t.Optional(t.String()),
+        deliveryDate: t.Optional(t.String()),
+      }),
+    },
+  )
+  // GET /:id — get single broadcast order
+  .get(
+    '/:id',
+    async ({ params, set }) => {
+      const result = await db
+        .select({
+          id: broadcastOrders.id,
+          broadcastCode: broadcastOrders.broadcastCode,
+          consignmentPlanId: broadcastOrders.consignmentPlanId,
+          deliveryOrderId: broadcastOrders.deliveryOrderId,
+          vehicleTypeId: broadcastOrders.vehicleTypeId,
+          vehicleTypeCode: broadcastOrders.vehicleTypeCode,
+          vehicleTypeName: broadcastOrders.vehicleTypeName,
+          category: broadcastOrders.category,
+          weightKg: broadcastOrders.weightKg,
+          volumeCbm: broadcastOrders.volumeCbm,
+          deliveryDate: broadcastOrders.deliveryDate,
+          status: broadcastOrders.status,
+          round: broadcastOrders.round,
+          expiresAt: broadcastOrders.expiresAt,
+          claimedByOrgId: broadcastOrders.claimedByOrgId,
+          claimedAt: broadcastOrders.claimedAt,
+          detailsDeadline: broadcastOrders.detailsDeadline,
+          createdAt: broadcastOrders.createdAt,
+          plantName: plants.name,
+          plantCode: plants.code,
+          distributorName: distributors.name,
+          distributorCode: distributors.distributorCode,
+          claimedByOrgName: organizations.name,
+        })
+        .from(broadcastOrders)
+        .leftJoin(plants, eq(broadcastOrders.plantId, plants.id))
+        .leftJoin(distributors, eq(broadcastOrders.distributorId, distributors.id))
+        .leftJoin(organizations, eq(broadcastOrders.claimedByOrgId, organizations.id))
+        .where(eq(broadcastOrders.id, params.id))
+        .limit(1);
+
+      if (result.length === 0) {
+        set.status = 404;
+        return { error: 'Broadcast order not found' };
+      }
+
+      return result[0];
+    },
+    {
+      auth: true,
+      params: t.Object({ id: t.String() }),
+    },
+  )
+  // POST /:id/claim — vendor claims an open broadcast order
+  .post(
+    '/:id/claim',
+    async ({ params, user, set }) => {
+      if (!user.organizationId) {
+        set.status = 403;
+        return { error: 'You must belong to an organization to claim broadcast orders' };
+      }
+
+      const detailsDeadline = new Date(Date.now() + 60 * 60 * 1000); // now + 1 hour
+
+      // Atomic claim: only succeeds if status is still 'open'
+      const updated = await db
+        .update(broadcastOrders)
+        .set({
+          status: 'claimed',
+          claimedByOrgId: user.organizationId,
+          claimedByUserId: user.id,
+          claimedAt: new Date(),
+          detailsDeadline,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(broadcastOrders.id, params.id),
+            eq(broadcastOrders.status, 'open'),
+          ),
+        )
+        .returning();
+
+      if (updated.length === 0) {
+        // Check if the order exists at all
+        const existing = await db.query.broadcastOrders.findFirst({
+          where: eq(broadcastOrders.id, params.id),
+        });
+
+        if (!existing) {
+          set.status = 404;
+          return { error: 'Broadcast order not found' };
+        }
+
+        set.status = 409;
+        return { error: 'Broadcast order has already been claimed or is no longer open' };
+      }
+
+      return updated[0];
+    },
+    {
+      role: ['vendor_planner'],
+      params: t.Object({ id: t.String() }),
+    },
+  )
+  // POST /:id/confirm — vendor fills vehicle details and confirms
+  .post(
+    '/:id/confirm',
+    async ({ params, body, user, set }) => {
+      // Load the broadcast order
+      const order = await db.query.broadcastOrders.findFirst({
+        where: eq(broadcastOrders.id, params.id),
+      });
+
+      if (!order) {
+        set.status = 404;
+        return { error: 'Broadcast order not found' };
+      }
+
+      if (order.status !== 'claimed') {
+        set.status = 400;
+        return { error: `Cannot confirm broadcast order with status '${order.status}'. Must be 'claimed'.` };
+      }
+
+      if (order.claimedByOrgId !== user.organizationId) {
+        set.status = 403;
+        return { error: 'You can only confirm broadcast orders claimed by your organization' };
+      }
+
+      // Check details deadline
+      if (order.detailsDeadline && new Date() > order.detailsDeadline) {
+        set.status = 400;
+        return { error: 'Details deadline has passed. The order may be reassigned.' };
+      }
+
+      // Update broadcast order status to 'confirmed'
+      const [updatedOrder] = await db
+        .update(broadcastOrders)
+        .set({
+          status: 'confirmed',
+          updatedAt: new Date(),
+        })
+        .where(eq(broadcastOrders.id, params.id))
+        .returning();
+
+      // Create an allocation record
+      const [allocation] = await db
+        .insert(allocations)
+        .values({
+          deliveryOrderId: order.deliveryOrderId,
+          transporterOrgId: order.claimedByOrgId!,
+          allocationDate: order.deliveryDate,
+          allocationBatch: 'broadcast',
+          status: 'confirmed',
+        })
+        .returning();
+
+      // Resolve vehicleId from plate
+      let vehicleId: string | null = null;
+      const vehicle = await db.query.vehicles.findFirst({
+        where: eq(vehicles.plateNumber, body.vehiclePlate),
+      });
+      if (vehicle) {
+        vehicleId = vehicle.id;
+      }
+
+      // Create a confirmation record
+      const [confirmation] = await db
+        .insert(confirmations)
+        .values({
+          allocationId: allocation.id,
+          confirmedBy: user.id,
+          status: 'confirmed',
+          vehicleId,
+          vehiclePlate: body.vehiclePlate,
+          pickupDate: body.pickupDate,
+          pickupTime: body.pickupTime,
+          etaMdc: body.etaMdc ? new Date(body.etaMdc) : null,
+          closingDate: body.closingDate || null,
+          etdVessel: body.etdVessel || null,
+        })
+        .returning();
+
+      // Create or group trip
+      let trip = null;
+      try {
+        trip = await createOrGroupTrip({
+          transporterOrgId: order.claimedByOrgId!,
+          vehiclePlate: body.vehiclePlate,
+          deliveryOrderId: order.deliveryOrderId,
+        });
+      } catch (err: any) {
+        console.error('Trip creation failed:', err.message);
+      }
+
+      // Check if ALL broadcast orders for this consignment plan are now confirmed
+      const [pendingCount] = await db
+        .select({ count: count() })
+        .from(broadcastOrders)
+        .where(
+          and(
+            eq(broadcastOrders.consignmentPlanId, order.consignmentPlanId),
+            ne(broadcastOrders.status, 'confirmed'),
+          ),
+        );
+
+      if (pendingCount.count === 0) {
+        // All broadcast orders are confirmed — mark the consignment plan as fulfilled
+        await db
+          .update(consignmentPlans)
+          .set({ status: 'fulfilled', updatedAt: new Date() })
+          .where(eq(consignmentPlans.id, order.consignmentPlanId));
+      }
+
+      set.status = 201;
+      return {
+        broadcastOrder: updatedOrder,
+        allocation,
+        confirmation,
+        trip,
+      };
+    },
+    {
+      role: ['vendor_planner'],
+      params: t.Object({ id: t.String() }),
+      body: t.Object({
+        vehiclePlate: t.String(),
+        pickupDate: t.String(),
+        pickupTime: t.String(),
+        etaMdc: t.Optional(t.String()),
+        closingDate: t.Optional(t.String()),
+        etdVessel: t.Optional(t.String()),
+      }),
+    },
+  )
+  // POST /:id/reassign — planner resets a claimed order back to open
+  .post(
+    '/:id/reassign',
+    async ({ params, body, set }) => {
+      const order = await db.query.broadcastOrders.findFirst({
+        where: eq(broadcastOrders.id, params.id),
+      });
+
+      if (!order) {
+        set.status = 404;
+        return { error: 'Broadcast order not found' };
+      }
+
+      if (order.status !== 'claimed') {
+        set.status = 400;
+        return { error: `Cannot reassign broadcast order with status '${order.status}'. Must be 'claimed'.` };
+      }
+
+      const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000); // now + 2 hours
+
+      const [updated] = await db
+        .update(broadcastOrders)
+        .set({
+          status: 'open',
+          claimedByOrgId: null,
+          claimedByUserId: null,
+          claimedAt: null,
+          detailsDeadline: null,
+          round: order.round + 1,
+          expiresAt,
+          updatedAt: new Date(),
+        })
+        .where(eq(broadcastOrders.id, params.id))
+        .returning();
+
+      return updated;
+    },
+    {
+      role: ['ffi_admin', 'ffi_planner'],
+      params: t.Object({ id: t.String() }),
+      body: t.Optional(
+        t.Object({
+          reason: t.Optional(t.String()),
+        }),
+      ),
+    },
+  );
