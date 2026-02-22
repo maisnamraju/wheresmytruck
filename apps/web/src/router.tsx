@@ -23,6 +23,7 @@ import { CostClaimsPage } from '@/pages/cost-claims';
 import { PengirimanPage } from '@/pages/pengiriman';
 import { PerencanaanPage } from '@/pages/perencanaan';
 import { OperasionalPage } from '@/pages/operasional';
+import { BroadcastOrdersPage } from '@/pages/broadcast-orders';
 import { useAuthStore } from '@/stores/auth';
 
 // Root route
@@ -177,6 +178,12 @@ const perencanaanRoute = createRoute({
   component: PerencanaanPage,
 });
 
+const broadcastOrdersRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/broadcast-orders',
+  component: BroadcastOrdersPage,
+});
+
 const operasionalRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '/operasional',
@@ -205,6 +212,7 @@ const routeTree = rootRoute.addChildren([
     pengirimanLautRoute,
     pengirimanUdaraRoute,
     perencanaanRoute,
+    broadcastOrdersRoute,
     operasionalRoute,
   ]),
 ]);

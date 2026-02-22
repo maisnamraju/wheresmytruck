@@ -25,6 +25,7 @@ import {
   Activity,
   FileText,
   DollarSign,
+  Radio,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -69,6 +70,7 @@ const navigation: NavItem[] = [
       { label: 'Delivery Status', href: '/delivery-status', icon: Activity },
       { label: 'Submit Document', href: '/pod', icon: FileText },
       { label: 'Cost Claims', href: '/cost-claims', icon: DollarSign },
+      { label: 'Broadcast Orders', href: '/broadcast-orders', icon: Radio },
     ],
   },
   { label: 'Perencanaan', icon: Calendar, href: '/perencanaan' },
