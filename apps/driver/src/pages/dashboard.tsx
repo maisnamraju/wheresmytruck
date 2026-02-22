@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { Truck, ArrowRight } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
+import { useGpsStore } from '@/stores/gps';
 import {
   STATUS_LABELS,
   STATUS_ORDER,
@@ -158,14 +159,35 @@ function StatCard({
 }
 
 function GpsIndicator() {
-  // Static placeholder — GPS store comes in Task 9
+  const { isTracking, lastSentAt } = useGpsStore();
+
+  const formatLastSent = (date: Date | null): string => {
+    if (!date) return '-';
+    const diffMs = Date.now() - date.getTime();
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 5) return 'Baru saja';
+    if (diffSec < 60) return `${diffSec}s lalu`;
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m lalu`;
+    const diffHour = Math.floor(diffMin / 60);
+    return `${diffHour}j lalu`;
+  };
+
   return (
-    <div className="flex items-center justify-between rounded-lg border bg-card px-3 py-2">
+    <div className="flex items-center justify-between rounded-lg border bg-card px-3 py-2 min-h-[48px]">
       <div className="flex items-center gap-2">
-        <span className="h-2.5 w-2.5 rounded-full bg-gray-400" />
-        <span className="text-sm font-medium">GPS Tracking: OFF</span>
+        <span
+          className={`h-2.5 w-2.5 rounded-full ${
+            isTracking ? 'bg-green-500 animate-pulse' : 'bg-gray-400'
+          }`}
+        />
+        <span className="text-sm font-medium">
+          GPS Tracking: {isTracking ? 'ON' : 'OFF'}
+        </span>
       </div>
-      <span className="text-xs text-muted-foreground">Last sent: -</span>
+      <span className="text-xs text-muted-foreground">
+        Last sent: {formatLastSent(lastSentAt)}
+      </span>
     </div>
   );
 }

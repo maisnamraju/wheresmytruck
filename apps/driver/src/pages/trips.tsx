@@ -160,7 +160,7 @@ export function TripListPage() {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`flex-1 py-3 text-sm font-medium text-center transition-colors relative ${
+              className={`flex-1 py-3 min-h-[48px] text-sm font-medium text-center transition-colors relative ${
                 activeTab === tab.key
                   ? 'text-primary'
                   : 'text-muted-foreground hover:text-foreground'
