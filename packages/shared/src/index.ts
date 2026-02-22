@@ -59,6 +59,12 @@ export {
   submitCostClaimSchema,
   reviewCostClaimSchema,
 } from './schemas/cost-claim.js';
+export { createProductSchema, updateProductSchema } from './schemas/product.js';
+export { createVehicleTypeSchema, updateVehicleTypeSchema } from './schemas/vehicle-type.js';
+export {
+  consignmentCalculateSchema,
+  createConsignmentPlanSchema,
+} from './schemas/consignment.js';
 
 // Types
 export type {
@@ -86,4 +92,10 @@ export type {
   RejectPodInput,
   SubmitCostClaimInput,
   ReviewCostClaimInput,
+  CreateProductInput,
+  UpdateProductInput,
+  CreateVehicleTypeInput,
+  UpdateVehicleTypeInput,
+  ConsignmentCalculateInput,
+  CreateConsignmentPlanInput,
 } from './types/index.js';

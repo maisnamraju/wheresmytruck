@@ -73,3 +73,18 @@ export type RejectPodInput = z.infer<typeof rejectPodSchema>;
 import type { submitCostClaimSchema, reviewCostClaimSchema } from '../schemas/cost-claim.js';
 export type SubmitCostClaimInput = z.infer<typeof submitCostClaimSchema>;
 export type ReviewCostClaimInput = z.infer<typeof reviewCostClaimSchema>;
+
+// Product types
+import type { createProductSchema, updateProductSchema } from '../schemas/product.js';
+export type CreateProductInput = z.infer<typeof createProductSchema>;
+export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+
+// Vehicle type types
+import type { createVehicleTypeSchema, updateVehicleTypeSchema } from '../schemas/vehicle-type.js';
+export type CreateVehicleTypeInput = z.infer<typeof createVehicleTypeSchema>;
+export type UpdateVehicleTypeInput = z.infer<typeof updateVehicleTypeSchema>;
+
+// Consignment types
+import type { consignmentCalculateSchema, createConsignmentPlanSchema } from '../schemas/consignment.js';
+export type ConsignmentCalculateInput = z.infer<typeof consignmentCalculateSchema>;
+export type CreateConsignmentPlanInput = z.infer<typeof createConsignmentPlanSchema>;
