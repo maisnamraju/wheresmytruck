@@ -883,7 +883,7 @@ function SkeletonForm() {
 
 // ─── Main Page ───────────────────────────────────────────────────────
 export function UpdateStatusPage() {
-  const { tripId } = useParams({ from: '/trips/$tripId/update-status' as any });
+  const { tripId } = useParams({ strict: false }) as { tripId: string };
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 

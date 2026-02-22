@@ -227,7 +227,7 @@ function DOCard({ status }: { status: DeliveryStatusDetail }) {
 }
 
 export function TripDetailPage() {
-  const { tripId } = useParams({ from: '/trips/$tripId' as any });
+  const { tripId } = useParams({ strict: false }) as { tripId: string };
 
   const { data, isLoading } = useQuery({
     queryKey: ['trip-detail', tripId],

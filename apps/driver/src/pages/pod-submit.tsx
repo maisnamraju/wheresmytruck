@@ -96,7 +96,7 @@ function getPodStatusClasses(status: string | undefined): string {
 // ── Component ──────────────────────────────────────────────────
 
 export function PodSubmitPage() {
-  const { tripId } = useParams({ from: '/trips/$tripId/pod' as any });
+  const { tripId } = useParams({ strict: false }) as { tripId: string };
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const { capturedImage, preview, openCamera, reset } = useCamera();
