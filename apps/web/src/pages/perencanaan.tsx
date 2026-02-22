@@ -35,6 +35,7 @@ import {
   CheckSquare,
   AlertTriangle,
   Package,
+  Radio,
   Truck,
   Truck as TruckIcon,
 } from 'lucide-react';
@@ -508,6 +509,8 @@ function KonsinyasiTab() {
   const [recommendations, setRecommendations] = useState<CalculateResponse | null>(null);
   const [selectedRecIndex, setSelectedRecIndex] = useState<number | null>(null);
   const [savedPlanId, setSavedPlanId] = useState<string | null>(null);
+  const [broadcastDate, setBroadcastDate] = useState(new Date().toISOString().split('T')[0]);
+  const [showBroadcastSuccess, setShowBroadcastSuccess] = useState(false);
 
   // Queries
   const { data: productsData } = useQuery({
@@ -563,10 +566,18 @@ function KonsinyasiTab() {
         {}
       ),
     onSuccess: () => {
-      setQuantities({});
-      setRecommendations(null);
-      setSelectedRecIndex(null);
-      setSavedPlanId(null);
+      setShowBroadcastSuccess(false);
+      queryClient.invalidateQueries({ queryKey: ['consignment-plans'] });
+    },
+  });
+
+  const broadcastMutation = useMutation({
+    mutationFn: (data: { planId: string; deliveryDate: string }) =>
+      api.post(`/consignment/plans/${data.planId}/broadcast`, {
+        deliveryDate: data.deliveryDate,
+      }),
+    onSuccess: () => {
+      setShowBroadcastSuccess(true);
       queryClient.invalidateQueries({ queryKey: ['consignment-plans'] });
     },
   });
@@ -880,9 +891,56 @@ function KonsinyasiTab() {
               </div>
             )}
 
-            {confirmMutation.isSuccess && (
-              <div className="rounded-md bg-green-50 border border-green-200 p-3 text-sm text-green-800">
-                Delivery order created successfully! The consignment plan has been confirmed.
+            {confirmMutation.isSuccess && !showBroadcastSuccess && (
+              <Card className="border-green-200 bg-green-50">
+                <CardContent className="pt-4 space-y-3">
+                  <div className="text-sm text-green-800 font-medium">
+                    Delivery order created successfully!
+                  </div>
+                  <div className="border-t border-green-200 pt-3 space-y-3">
+                    <h4 className="text-sm font-semibold">Broadcast to Vendors</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Send this order to all vendors. Each vehicle slot will be broadcast separately.
+                    </p>
+                    {recommendations && selectedRecIndex !== null && (
+                      <div className="text-sm">
+                        <span className="text-muted-foreground">Vehicle slots: </span>
+                        <span className="font-medium">
+                          {recommendations.recommendations[selectedRecIndex].vehicles
+                            .map((v) => `${v.quantity}x ${v.vehicleTypeName}`)
+                            .join(' + ')}
+                        </span>
+                      </div>
+                    )}
+                    <div>
+                      <Label className="text-sm">Delivery Date</Label>
+                      <Input
+                        type="date"
+                        value={broadcastDate}
+                        onChange={(e) => setBroadcastDate(e.target.value)}
+                        className="w-48 mt-1"
+                      />
+                    </div>
+                    <Button
+                      onClick={() => {
+                        if (savedPlanId) {
+                          broadcastMutation.mutate({ planId: savedPlanId, deliveryDate: broadcastDate });
+                        }
+                      }}
+                      disabled={broadcastMutation.isPending || !savedPlanId}
+                      className="w-full bg-blue-600 hover:bg-blue-700"
+                    >
+                      <Radio className="mr-2 h-4 w-4" />
+                      {broadcastMutation.isPending ? 'Broadcasting...' : 'Broadcast to Vendors'}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {showBroadcastSuccess && (
+              <div className="rounded-md bg-blue-50 border border-blue-200 p-3 text-sm text-blue-800">
+                Order broadcast to all vendors! Track status on the Broadcast Orders page.
               </div>
             )}
           </div>
