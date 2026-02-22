@@ -43,6 +43,13 @@
       "when": 1771734396918,
       "tag": "0005_high_stone_men",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1771745901476,
+      "tag": "0006_smart_korvac",
+      "breakpoints": true
     }
   ]
 }
