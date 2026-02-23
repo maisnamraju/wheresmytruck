@@ -24,6 +24,8 @@ import {
   Check,
   X,
   Eye,
+  ClipboardCheck,
+  AlertTriangle,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -35,6 +37,12 @@ interface DeliveryOrder {
   doNumber: string;
   category: string;
   distributorName: string | null;
+  receiptId: string | null;
+  receiptStatus: string | null;
+  volumeCbm: number | null;
+  weightKg: number | null;
+  pieceCount: number | null;
+  plantName: string | null;
 }
 
 interface TripStatus {
@@ -68,6 +76,11 @@ interface DeliveryStatusListResponse {
     stuffing: number;
     exit_mdc: number;
   };
+  receiverStats: {
+    arriving_today: number;
+    pending_receipt: number;
+    completed_today: number;
+  } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -145,6 +158,14 @@ interface ExitFormValues {
   volume: string;
   vehicleNo: string;
   driverPhone: string;
+}
+
+interface ReceiveFormValues {
+  status: 'accepted' | 'partial' | 'rejected';
+  receivedQuantity: string;
+  damagedQuantity: string;
+  missingQuantity: string;
+  reason: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -228,9 +249,13 @@ function DocumentChecklist({
 function TripCard({
   trip,
   onAction,
+  isReceiver,
+  onReceive,
 }: {
   trip: TripStatus;
   onAction: (trip: TripStatus, action: ReturnType<typeof getNextAction>) => void;
+  isReceiver?: boolean;
+  onReceive?: (tripId: string, doItem: DeliveryOrder) => void;
 }) {
   const nextAction = getNextAction(trip.currentStatus);
   const doNumbers = trip.deliveryOrders.map((d) => d.doNumber).join(', ');
@@ -273,8 +298,54 @@ function TripCard({
           )}
         </div>
 
+        {/* Delivery Orders detail (receiver view) */}
+        {isReceiver && (
+          <div className="space-y-2">
+            {trip.deliveryOrders.map((doItem) => (
+              <div key={doItem.doId} className="border rounded-md p-3 space-y-1">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-sm">{doItem.doNumber}</span>
+                    <Badge variant="outline" className="text-xs">{doItem.category?.replace('_', ' ')}</Badge>
+                    {doItem.receiptStatus && (
+                      <Badge
+                        variant="secondary"
+                        className={
+                          doItem.receiptStatus === 'accepted'
+                            ? 'bg-green-100 text-green-800'
+                            : doItem.receiptStatus === 'partial'
+                            ? 'bg-yellow-100 text-yellow-800'
+                            : 'bg-red-100 text-red-800'
+                        }
+                      >
+                        {doItem.receiptStatus}
+                      </Badge>
+                    )}
+                  </div>
+                  {!doItem.receiptStatus && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onReceive?.(trip.tripId, doItem)}
+                    >
+                      Receive
+                    </Button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                  {doItem.plantName && <span>Plant: {doItem.plantName}</span>}
+                  {doItem.distributorName && <span>Dist: {doItem.distributorName}</span>}
+                  {doItem.volumeCbm != null && <span>{doItem.volumeCbm} CBM</span>}
+                  {doItem.weightKg != null && <span>{doItem.weightKg} KG</span>}
+                  {doItem.pieceCount != null && <span>{doItem.pieceCount} pcs</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Action button */}
-        {nextAction && (
+        {!isReceiver && nextAction && (
           <Button size="sm" onClick={() => onAction(trip, nextAction)}>
             {nextAction.label}
           </Button>
@@ -625,6 +696,113 @@ function SimpleActionDialog({
 }
 
 // ---------------------------------------------------------------------------
+// Receive Delivery Dialog
+// ---------------------------------------------------------------------------
+
+function ReceiveDialog({
+  open,
+  doItem,
+  tripId,
+  onClose,
+  onSubmit,
+  isPending,
+}: {
+  open: boolean;
+  doItem: DeliveryOrder | null;
+  tripId: string | null;
+  onClose: () => void;
+  onSubmit: (doId: string, tripId: string, data: ReceiveFormValues) => void;
+  isPending: boolean;
+}) {
+  const { register, handleSubmit, reset, watch } = useForm<ReceiveFormValues>({
+    defaultValues: {
+      status: 'accepted',
+      receivedQuantity: '',
+      damagedQuantity: '',
+      missingQuantity: '',
+      reason: '',
+    },
+  });
+
+  const receiveStatus = watch('status');
+
+  const handleClose = () => {
+    reset();
+    onClose();
+  };
+
+  const handleFormSubmit = (data: ReceiveFormValues) => {
+    if (!doItem || !tripId) return;
+    onSubmit(doItem.doId, tripId, data);
+    reset();
+  };
+
+  if (!doItem || !tripId) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Receive Delivery - {doItem.doNumber}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
+          {/* Status selection */}
+          <div className="space-y-2">
+            <Label>Receiving Status</Label>
+            <div className="flex gap-4">
+              {(['accepted', 'partial', 'rejected'] as const).map((s) => (
+                <label key={s} className="flex items-center gap-1.5 text-sm cursor-pointer">
+                  <input type="radio" value={s} {...register('status')} />
+                  <span className="capitalize">{s}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Received quantity */}
+          <div className="space-y-2">
+            <Label>Received Quantity</Label>
+            <Input {...register('receivedQuantity')} placeholder="e.g. 80 of 100 cases" />
+          </div>
+
+          {/* Damaged/Missing - shown for partial/rejected */}
+          {(receiveStatus === 'partial' || receiveStatus === 'rejected') && (
+            <>
+              <div className="space-y-2">
+                <Label>Damaged Quantity</Label>
+                <Input {...register('damagedQuantity')} placeholder="e.g. 15 cases" />
+              </div>
+              <div className="space-y-2">
+                <Label>Missing Quantity</Label>
+                <Input {...register('missingQuantity')} placeholder="e.g. 5 cases" />
+              </div>
+              <div className="space-y-2">
+                <Label>Reason *</Label>
+                <textarea
+                  {...register('reason')}
+                  className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  placeholder="Describe the issue..."
+                />
+              </div>
+            </>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={handleClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isPending}>
+              {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Submit Receipt
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main Page
 // ---------------------------------------------------------------------------
 
@@ -632,6 +810,9 @@ export default function DeliveryStatusPage() {
   const [category, setCategory] = useState<string>('GT_LAND');
   const [page, setPage] = useState(1);
   const queryClient = useQueryClient();
+
+  const { user } = useAuthStore();
+  const isReceiver = user?.role === 'receiver_manager' || user?.role === 'receiver_assistant';
 
   // Dialog state
   const [entranceOpen, setEntranceOpen] = useState(false);
@@ -643,6 +824,9 @@ export default function DeliveryStatusPage() {
   const [stuffingAction, setStuffingAction] = useState<'start' | 'finish'>('start');
   const [simpleActionLabel, setSimpleActionLabel] = useState('');
   const [simpleActionEndpoint, setSimpleActionEndpoint] = useState('');
+  const [receiveOpen, setReceiveOpen] = useState(false);
+  const [selectedDO, setSelectedDO] = useState<DeliveryOrder | null>(null);
+  const [selectedTripIdForReceive, setSelectedTripIdForReceive] = useState<string | null>(null);
 
   // Fetch list
   const { data, isLoading } = useQuery({
@@ -725,6 +909,32 @@ export default function DeliveryStatusPage() {
     },
   });
 
+  const receiveMutation = useMutation({
+    mutationFn: ({
+      doId,
+      tripId,
+      body,
+    }: {
+      doId: string;
+      tripId: string;
+      body: ReceiveFormValues;
+    }) =>
+      api.post(`/delivery-status/${doId}/receive`, {
+        tripId,
+        status: body.status,
+        receivedQuantity: body.receivedQuantity || undefined,
+        damagedQuantity: body.damagedQuantity || undefined,
+        missingQuantity: body.missingQuantity || undefined,
+        reason: body.reason || undefined,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['delivery-status'] });
+      setReceiveOpen(false);
+      setSelectedDO(null);
+      setSelectedTripIdForReceive(null);
+    },
+  });
+
   // Handlers
   const handleAction = (
     trip: TripStatus,
@@ -781,6 +991,16 @@ export default function DeliveryStatusPage() {
     }
   };
 
+  const handleReceiveSubmit = (doId: string, tripId: string, formData: ReceiveFormValues) => {
+    receiveMutation.mutate({ doId, tripId, body: formData });
+  };
+
+  const handleReceiveClick = (tripId: string, doItem: DeliveryOrder) => {
+    setSelectedTripIdForReceive(tripId);
+    setSelectedDO(doItem);
+    setReceiveOpen(true);
+  };
+
   const trips = data?.data || [];
   const total = data?.total || 0;
   const totalPages = data?.totalPages || 1;
@@ -809,41 +1029,79 @@ export default function DeliveryStatusPage() {
       </div>
 
       {/* Status step cards */}
-      <div className="grid grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="pt-4 flex items-center gap-3">
-            <div className="rounded-full bg-blue-100 p-2">
-              <Truck className="h-5 w-5 text-blue-600" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Entrance MDC</p>
-              <p className="text-2xl font-bold">{stats.entrance_mdc}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 flex items-center gap-3">
-            <div className="rounded-full bg-orange-100 p-2">
-              <Package className="h-5 w-5 text-orange-600" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Stuffing</p>
-              <p className="text-2xl font-bold">{stats.stuffing}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 flex items-center gap-3">
-            <div className="rounded-full bg-green-100 p-2">
-              <ExitIcon className="h-5 w-5 text-green-600" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Exit MDC</p>
-              <p className="text-2xl font-bold">{stats.exit_mdc}</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      {isReceiver ? (
+        <div className="grid grid-cols-3 gap-4">
+          <Card>
+            <CardContent className="pt-4 flex items-center gap-3">
+              <div className="rounded-full bg-blue-100 p-2">
+                <Truck className="h-5 w-5 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Arriving</p>
+                <p className="text-2xl font-bold">{data?.receiverStats?.arriving_today ?? 0}</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-4 flex items-center gap-3">
+              <div className="rounded-full bg-orange-100 p-2">
+                <AlertTriangle className="h-5 w-5 text-orange-600" />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Pending Receipt</p>
+                <p className="text-2xl font-bold">{data?.receiverStats?.pending_receipt ?? 0}</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-4 flex items-center gap-3">
+              <div className="rounded-full bg-green-100 p-2">
+                <ClipboardCheck className="h-5 w-5 text-green-600" />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Completed Today</p>
+                <p className="text-2xl font-bold">{data?.receiverStats?.completed_today ?? 0}</p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-4">
+          <Card>
+            <CardContent className="pt-4 flex items-center gap-3">
+              <div className="rounded-full bg-blue-100 p-2">
+                <Truck className="h-5 w-5 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Entrance MDC</p>
+                <p className="text-2xl font-bold">{stats.entrance_mdc}</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-4 flex items-center gap-3">
+              <div className="rounded-full bg-orange-100 p-2">
+                <Package className="h-5 w-5 text-orange-600" />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Stuffing</p>
+                <p className="text-2xl font-bold">{stats.stuffing}</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-4 flex items-center gap-3">
+              <div className="rounded-full bg-green-100 p-2">
+                <ExitIcon className="h-5 w-5 text-green-600" />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Exit MDC</p>
+                <p className="text-2xl font-bold">{stats.exit_mdc}</p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Trip cards */}
       {isLoading ? (
@@ -857,7 +1115,13 @@ export default function DeliveryStatusPage() {
         </p>
       ) : (
         trips.map((trip) => (
-          <TripCard key={trip.tripId} trip={trip} onAction={handleAction} />
+          <TripCard
+            key={trip.tripId}
+            trip={trip}
+            onAction={handleAction}
+            isReceiver={isReceiver}
+            onReceive={handleReceiveClick}
+          />
         ))
       )}
 
@@ -937,6 +1201,19 @@ export default function DeliveryStatusPage() {
         }}
         onConfirm={handleSimpleAction}
         isPending={simpleActionMutation.isPending}
+      />
+
+      <ReceiveDialog
+        open={receiveOpen}
+        doItem={selectedDO}
+        tripId={selectedTripIdForReceive}
+        onClose={() => {
+          setReceiveOpen(false);
+          setSelectedDO(null);
+          setSelectedTripIdForReceive(null);
+        }}
+        onSubmit={handleReceiveSubmit}
+        isPending={receiveMutation.isPending}
       />
     </div>
   );
