@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { vehicles } from '@wmt/db';
+import { UserRole, TRANSPORTER_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   buildSearchCondition,
@@ -28,7 +29,7 @@ export const vehicleRoutes = new Elysia({ prefix: '/vehicles' })
 
       // Vendor users only see their own vehicles
       const orgCondition =
-        user.role === 'vendor_planner' || user.role === 'driver'
+        TRANSPORTER_ROLES.includes(user.role as UserRole)
           ? eq(vehicles.organizationId, user.organizationId!)
           : query.organizationId
             ? eq(vehicles.organizationId, query.organizationId)
@@ -91,7 +92,7 @@ export const vehicleRoutes = new Elysia({ prefix: '/vehicles' })
     async ({ body, set, user }) => {
       // Vendor planners can only add vehicles to their own org
       const orgId =
-        user.role === 'vendor_planner' ? user.organizationId! : body.organizationId;
+        user.role === UserRole.TRANSPORTER_MANAGER ? user.organizationId! : body.organizationId;
 
       if (!orgId) {
         set.status = 400;
@@ -122,7 +123,7 @@ export const vehicleRoutes = new Elysia({ prefix: '/vehicles' })
       return vehicle;
     },
     {
-      role: ['ffi_admin', 'vendor_planner'],
+      role: [UserRole.ADMIN, UserRole.TRANSPORTER_MANAGER],
       body: t.Object({
         organizationId: t.Optional(t.String()),
         plateNumber: t.String({ minLength: 3 }),
@@ -155,7 +156,7 @@ export const vehicleRoutes = new Elysia({ prefix: '/vehicles' })
       return updated;
     },
     {
-      role: ['ffi_admin', 'vendor_planner'],
+      role: [UserRole.ADMIN, UserRole.TRANSPORTER_MANAGER],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         plateNumber: t.Optional(t.String({ minLength: 3 })),

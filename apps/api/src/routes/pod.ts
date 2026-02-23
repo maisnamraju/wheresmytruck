@@ -7,6 +7,7 @@ import {
   distributors,
   trips,
 } from '@wmt/db';
+import { UserRole, SENDER_ROLES, ORG_SCOPED_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -27,7 +28,7 @@ export const podRoutes = new Elysia({ prefix: '/pod' })
 
       // Vendor scoping: vendor_planner, driver, krani see only their org's PODs
       if (
-        ['vendor_planner', 'driver', 'krani'].includes(user.role) &&
+        ORG_SCOPED_ROLES.includes(user.role as UserRole) &&
         user.organizationId
       ) {
         conditions.push(eq(podDocuments.vendorOrgId, user.organizationId));
@@ -112,7 +113,7 @@ export const podRoutes = new Elysia({ prefix: '/pod' })
       return pod;
     },
     {
-      role: ['vendor_planner', 'driver', 'krani'],
+      role: [UserRole.TRANSPORTER_MANAGER, UserRole.TRANSPORTER_DRIVER],
       body: t.Object({
         deliveryOrderId: t.String(),
         doNumber: t.String(),
@@ -130,7 +131,7 @@ export const podRoutes = new Elysia({ prefix: '/pod' })
       const conditions: any[] = [];
 
       if (
-        ['vendor_planner', 'driver', 'krani'].includes(user.role) &&
+        ORG_SCOPED_ROLES.includes(user.role as UserRole) &&
         user.organizationId
       ) {
         conditions.push(eq(podDocuments.vendorOrgId, user.organizationId));
@@ -213,7 +214,7 @@ export const podRoutes = new Elysia({ prefix: '/pod' })
       return updated;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES, UserRole.RECEIVER_MANAGER],
       params: t.Object({ id: t.String() }),
     }
   )
@@ -249,7 +250,7 @@ export const podRoutes = new Elysia({ prefix: '/pod' })
       return updated;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES, UserRole.RECEIVER_MANAGER],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         rejectionReason: t.String(),

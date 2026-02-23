@@ -11,7 +11,7 @@ import {
   confirmations,
   vehicles,
 } from '@wmt/db';
-import { BroadcastOrderStatus, ConsignmentPlanStatus } from '@wmt/shared';
+import { BroadcastOrderStatus, ConsignmentPlanStatus, UserRole, SENDER_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -44,7 +44,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
 
       // Vendor planner: visibility is open orders + own org's claimed/confirmed
       // Status filter is applied within that visibility scope
-      if (user.role === 'vendor_planner') {
+      if (user.role === UserRole.TRANSPORTER_MANAGER) {
         const visibilityCondition = user.organizationId
           ? or(
               eq(broadcastOrders.status, BroadcastOrderStatus.OPEN),
@@ -212,7 +212,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
       return updated[0];
     },
     {
-      role: ['vendor_planner'],
+      role: [UserRole.TRANSPORTER_MANAGER],
       params: t.Object({ id: t.String() }),
     },
   )
@@ -334,7 +334,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
       };
     },
     {
-      role: ['vendor_planner'],
+      role: [UserRole.TRANSPORTER_MANAGER],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         vehiclePlate: t.String(),
@@ -384,7 +384,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
       return updated;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES],
       params: t.Object({ id: t.String() }),
       body: t.Optional(
         t.Object({

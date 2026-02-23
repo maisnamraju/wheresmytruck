@@ -10,6 +10,7 @@ import {
   organizations,
   vehicles,
 } from '@wmt/db';
+import { UserRole } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -30,7 +31,7 @@ export const confirmationRoutes = new Elysia({ prefix: '/confirmations' })
       const conditions: any[] = [];
 
       // Vendor planner can only see their org's allocations
-      if (user.role === 'vendor_planner' && user.organizationId) {
+      if (user.role === UserRole.TRANSPORTER_MANAGER && user.organizationId) {
         conditions.push(eq(allocations.transporterOrgId, user.organizationId));
       }
 
@@ -194,7 +195,7 @@ export const confirmationRoutes = new Elysia({ prefix: '/confirmations' })
       return { confirmation, trip };
     },
     {
-      role: ['vendor_planner'],
+      role: [UserRole.TRANSPORTER_MANAGER],
       body: t.Object({
         allocationId: t.String(),
         status: t.Union([t.Literal('confirmed'), t.Literal('not_confirmed')]),
@@ -264,7 +265,7 @@ export const confirmationRoutes = new Elysia({ prefix: '/confirmations' })
       return updated;
     },
     {
-      role: ['vendor_planner'],
+      role: [UserRole.TRANSPORTER_MANAGER],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         vehiclePlate: t.Optional(t.String()),
@@ -282,7 +283,7 @@ export const confirmationRoutes = new Elysia({ prefix: '/confirmations' })
     async ({ user }) => {
       const conditions: any[] = [];
 
-      if (user.role === 'vendor_planner' && user.organizationId) {
+      if (user.role === UserRole.TRANSPORTER_MANAGER && user.organizationId) {
         conditions.push(eq(allocations.transporterOrgId, user.organizationId));
       }
 

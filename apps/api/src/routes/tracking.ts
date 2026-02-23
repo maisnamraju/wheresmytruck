@@ -12,6 +12,7 @@ import {
   tripOrders,
   organizations,
 } from '@wmt/db';
+import { UserRole, ORG_SCOPED_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -37,7 +38,7 @@ export const trackingRoutes = new Elysia({ prefix: '/tracking' })
       }
 
       // Vendor planner: scope to own org
-      if (user.role === 'vendor_planner' && user.organizationId) {
+      if (ORG_SCOPED_ROLES.includes(user.role as UserRole) && user.organizationId) {
         conditions.push(eq(allocations.transporterOrgId, user.organizationId));
       } else if (query.orgId) {
         conditions.push(eq(allocations.transporterOrgId, query.orgId));
@@ -196,7 +197,7 @@ export const trackingRoutes = new Elysia({ prefix: '/tracking' })
         );
       }
 
-      if (user.role === 'vendor_planner' && user.organizationId) {
+      if (ORG_SCOPED_ROLES.includes(user.role as UserRole) && user.organizationId) {
         conditions.push(eq(allocations.transporterOrgId, user.organizationId));
       }
 

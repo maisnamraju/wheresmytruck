@@ -1,4 +1,5 @@
 import { Elysia, t } from 'elysia';
+import { UserRole, ORG_SCOPED_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import { getDashboardStats } from '../services/dashboard';
 
@@ -12,8 +13,8 @@ export const dashboardRoutes = new Elysia({ prefix: '/dashboard' })
       if (query.dateFrom) filters.dateFrom = query.dateFrom;
       if (query.dateTo) filters.dateTo = query.dateTo;
 
-      // Vendor planners only see their own org stats
-      if (user.role === 'vendor_planner' && user.organizationId) {
+      // Org-scoped roles only see their own org stats
+      if (ORG_SCOPED_ROLES.includes(user.role as UserRole) && user.organizationId) {
         filters.orgId = user.organizationId;
       } else if (query.orgId) {
         filters.orgId = query.orgId;

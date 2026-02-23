@@ -16,7 +16,7 @@ import {
   getSortOrder,
   paginatedResponse,
 } from '../services/pagination';
-import { VALID_TRANSITIONS } from '@wmt/shared';
+import { VALID_TRANSITIONS, UserRole, ORG_SCOPED_ROLES, TRANSPORTER_ROLES } from '@wmt/shared';
 import {
   transitionStatus,
   createDeliveryStatusForTrip,
@@ -27,23 +27,34 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
   .use(jwtPlugin)
 
   // ────────────────────────────────────────────
-  // GET / — List all delivery statuses (paginated)
+  // GET / — List trip-grouped delivery statuses (paginated)
   // ────────────────────────────────────────────
   .get(
     '/',
     async ({ query, user }) => {
       const page = Number(query.page) || 1;
       const limit = Math.min(Number(query.limit) || 20, 100);
-      const offset = getPaginationOffset(page, limit);
+
+      const STATUS_ORDER = [
+        'planned',
+        'entrance_mdc',
+        'stuffing_start',
+        'stuffing_finish',
+        'exit_mdc',
+        'arrival_destination',
+        'unloading_start',
+        'unloading_finish',
+        'completed',
+      ] as const;
 
       const conditions: any[] = [];
 
-      // Vendor planners are scoped to their org's trips
-      if (user.role === 'vendor_planner' && user.organizationId) {
+      // Org-scoped roles are scoped to their org's trips
+      if (ORG_SCOPED_ROLES.includes(user.role as UserRole) && user.organizationId) {
         conditions.push(eq(trips.transporterOrgId, user.organizationId));
       }
 
-      // Optional status filter
+      // Optional status filter on the delivery status row
       if (query.status) {
         conditions.push(eq(deliveryStatuses.currentStatus, query.status));
       }
@@ -53,61 +64,154 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
         conditions.push(eq(deliveryStatuses.tripId, query.tripId));
       }
 
+      // Optional category filter on the delivery order
+      if (query.category) {
+        conditions.push(eq(deliveryOrders.category, query.category));
+      }
+
       const whereClause =
         conditions.length > 0 ? and(...conditions) : undefined;
 
-      const [data, totalResult] = await Promise.all([
-        db
-          .select({
-            id: deliveryStatuses.id,
-            tripId: deliveryStatuses.tripId,
-            deliveryOrderId: deliveryStatuses.deliveryOrderId,
-            currentStatus: deliveryStatuses.currentStatus,
-            entranceMdcAt: deliveryStatuses.entranceMdcAt,
-            stuffingStartAt: deliveryStatuses.stuffingStartAt,
-            stuffingFinishAt: deliveryStatuses.stuffingFinishAt,
-            exitMdcAt: deliveryStatuses.exitMdcAt,
-            arrivalAt: deliveryStatuses.arrivalAt,
-            unloadingStartAt: deliveryStatuses.unloadingStartAt,
-            unloadingFinishAt: deliveryStatuses.unloadingFinishAt,
-            completedAt: deliveryStatuses.completedAt,
-            createdAt: deliveryStatuses.createdAt,
-            // Trip info
-            tripCode: trips.tripCode,
-            tripStatus: trips.status,
-            // Delivery order info
-            doNumber: deliveryOrders.doNumber,
-            category: deliveryOrders.category,
-            volumeCbm: deliveryOrders.volumeCbm,
-            weightKg: deliveryOrders.weightKg,
-            shipToParty: deliveryOrders.shipToParty,
-            // Distributor info
-            distributorName: distributors.name,
-            distributorCode: distributors.distributorCode,
-            // Plant info
-            plantName: plants.name,
-            plantCode: plants.code,
-          })
-          .from(deliveryStatuses)
-          .leftJoin(trips, eq(deliveryStatuses.tripId, trips.id))
-          .leftJoin(
-            deliveryOrders,
-            eq(deliveryStatuses.deliveryOrderId, deliveryOrders.id),
-          )
-          .leftJoin(distributors, eq(deliveryOrders.distributorId, distributors.id))
-          .leftJoin(plants, eq(deliveryOrders.plantId, plants.id))
-          .where(whereClause)
-          .orderBy(getSortOrder(deliveryStatuses.createdAt, 'desc'))
-          .limit(limit)
-          .offset(offset),
-        db
-          .select({ count: count() })
-          .from(deliveryStatuses)
-          .leftJoin(trips, eq(deliveryStatuses.tripId, trips.id))
-          .where(whereClause),
-      ]);
+      // Fetch all matching flat rows (no SQL pagination — we paginate grouped trips)
+      const flatRows = await db
+        .select({
+          id: deliveryStatuses.id,
+          tripId: deliveryStatuses.tripId,
+          deliveryOrderId: deliveryStatuses.deliveryOrderId,
+          currentStatus: deliveryStatuses.currentStatus,
+          vehiclePlateVerified: deliveryStatuses.vehiclePlateVerified,
+          driverPhone: deliveryStatuses.driverPhone,
+          hasKtp: deliveryStatuses.hasKtp,
+          hasSim: deliveryStatuses.hasSim,
+          hasStnk: deliveryStatuses.hasStnk,
+          hasKir: deliveryStatuses.hasKir,
+          truckPhotoKey: deliveryStatuses.truckPhotoKey,
+          exitVolume: deliveryStatuses.exitVolume,
+          createdAt: deliveryStatuses.createdAt,
+          // Trip info
+          tripCode: trips.tripCode,
+          // Delivery order info
+          doNumber: deliveryOrders.doNumber,
+          doId: deliveryOrders.id,
+          category: deliveryOrders.category,
+          // Distributor info
+          distributorName: distributors.name,
+        })
+        .from(deliveryStatuses)
+        .leftJoin(trips, eq(deliveryStatuses.tripId, trips.id))
+        .leftJoin(
+          deliveryOrders,
+          eq(deliveryStatuses.deliveryOrderId, deliveryOrders.id),
+        )
+        .leftJoin(distributors, eq(deliveryOrders.distributorId, distributors.id))
+        .where(whereClause)
+        .orderBy(getSortOrder(deliveryStatuses.createdAt, 'desc'));
 
-      return paginatedResponse(data, totalResult[0].count, page, limit);
+      // Group flat rows by tripId
+      const tripMap = new Map<string, typeof flatRows>();
+      for (const row of flatRows) {
+        if (!row.tripId) continue;
+        const existing = tripMap.get(row.tripId);
+        if (existing) {
+          existing.push(row);
+        } else {
+          tripMap.set(row.tripId, [row]);
+        }
+      }
+
+      // Build trip-grouped objects
+      const allTrips = Array.from(tripMap.entries()).map(([tripId, rows]) => {
+        const first = rows[0];
+
+        // Determine the "earliest" (lowest-index) status among the trip's DOs
+        const earliestStatus = rows.reduce((earliest, row) => {
+          const rowIdx = STATUS_ORDER.indexOf(row.currentStatus as any);
+          const earliestIdx = STATUS_ORDER.indexOf(earliest as any);
+          if (rowIdx === -1) return earliest;
+          if (earliestIdx === -1) return row.currentStatus;
+          return rowIdx < earliestIdx ? row.currentStatus : earliest;
+        }, rows[0].currentStatus);
+
+        // Gather first non-null values from the group
+        const vehiclePlate = rows.find((r) => r.vehiclePlateVerified != null)?.vehiclePlateVerified ?? null;
+        const driverPhone = rows.find((r) => r.driverPhone != null)?.driverPhone ?? null;
+        const distributorName = rows.find((r) => r.distributorName != null)?.distributorName ?? null;
+        const truckPhotoKey = rows.find((r) => r.truckPhotoKey != null)?.truckPhotoKey ?? null;
+        const exitVolume = rows.find((r) => r.exitVolume != null)?.exitVolume ?? null;
+
+        // Documents from first row (null if all null)
+        const hasAnyDoc =
+          first.hasKtp != null ||
+          first.hasSim != null ||
+          first.hasStnk != null ||
+          first.hasKir != null;
+        const documents = hasAnyDoc
+          ? {
+              ktp: first.hasKtp ?? false,
+              sim: first.hasSim ?? false,
+              stnk: first.hasStnk ?? false,
+              kir: first.hasKir ?? false,
+            }
+          : null;
+
+        // Earliest createdAt in the group
+        const createdAt = rows.reduce((earliest, row) => {
+          if (!row.createdAt) return earliest;
+          if (!earliest) return row.createdAt;
+          return row.createdAt < earliest ? row.createdAt : earliest;
+        }, first.createdAt);
+
+        return {
+          tripId,
+          tripCode: first.tripCode,
+          category: first.category,
+          currentStatus: earliestStatus,
+          vehiclePlate,
+          driverPhone,
+          distributorName,
+          deliveryOrders: rows.map((r) => ({
+            doId: r.doId,
+            doNumber: r.doNumber,
+            category: r.category,
+            distributorName: r.distributorName,
+          })),
+          documents,
+          truckPhotoKey,
+          volume: exitVolume != null ? Number(exitVolume) : null,
+          createdAt,
+        };
+      });
+
+      // Compute stats by counting distinct tripIds in each status bucket
+      const statsMap = { entrance_mdc: new Set<string>(), stuffing: new Set<string>(), exit_mdc: new Set<string>() };
+      for (const [tripId, rows] of tripMap.entries()) {
+        for (const row of rows) {
+          if (row.currentStatus === 'entrance_mdc') {
+            statsMap.entrance_mdc.add(tripId);
+          }
+          if (row.currentStatus === 'stuffing_start' || row.currentStatus === 'stuffing_finish') {
+            statsMap.stuffing.add(tripId);
+          }
+          if (row.currentStatus === 'exit_mdc') {
+            statsMap.exit_mdc.add(tripId);
+          }
+        }
+      }
+      const stats = {
+        entrance_mdc: statsMap.entrance_mdc.size,
+        stuffing: statsMap.stuffing.size,
+        exit_mdc: statsMap.exit_mdc.size,
+      };
+
+      // Paginate the grouped trips
+      const total = allTrips.length;
+      const startIdx = (page - 1) * limit;
+      const paginatedTrips = allTrips.slice(startIdx, startIdx + limit);
+
+      return {
+        ...paginatedResponse(paginatedTrips, total, page, limit),
+        stats,
+      };
     },
     {
       auth: true,
@@ -116,6 +220,7 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
         limit: t.Optional(t.String()),
         status: t.Optional(t.String()),
         tripId: t.Optional(t.String()),
+        category: t.Optional(t.String()),
       }),
     },
   )
@@ -136,9 +241,9 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
         return { error: 'Trip not found' };
       }
 
-      // Vendor planner scoping
+      // Transporter scoping
       if (
-        user.role === 'vendor_planner' &&
+        TRANSPORTER_ROLES.includes(user.role as UserRole) &&
         user.organizationId &&
         trip.transporterOrgId !== user.organizationId
       ) {
