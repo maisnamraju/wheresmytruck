@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { products } from '@wmt/db';
+import { UserRole } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   buildSearchCondition,
@@ -122,7 +123,7 @@ export const productRoutes = new Elysia({ prefix: '/products' })
       return product;
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       body: t.Object({
         sku: t.String({ minLength: 1 }),
         name: t.String({ minLength: 1 }),
@@ -165,7 +166,7 @@ export const productRoutes = new Elysia({ prefix: '/products' })
       return updated;
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         sku: t.Optional(t.String({ minLength: 1 })),

@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { users } from '@wmt/db';
+import { UserRole, ORG_SCOPED_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   buildSearchCondition,
@@ -33,7 +34,7 @@ export const userRoutes = new Elysia({ prefix: '/users' })
 
       // Vendor users can only see users from their own org
       const orgCondition =
-        currentUser.role === 'vendor_planner' || currentUser.role === 'driver' || currentUser.role === 'krani'
+        ORG_SCOPED_ROLES.includes(currentUser.role as UserRole)
           ? eq(users.organizationId, currentUser.organizationId!)
           : undefined;
 
@@ -119,17 +120,19 @@ export const userRoutes = new Elysia({ prefix: '/users' })
       return omitPassword(user);
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       body: t.Object({
         email: t.String({ format: 'email' }),
         password: t.String({ minLength: 6 }),
         name: t.String({ minLength: 1 }),
         role: t.Union([
-          t.Literal('ffi_admin'),
-          t.Literal('ffi_planner'),
-          t.Literal('vendor_planner'),
-          t.Literal('driver'),
-          t.Literal('krani'),
+          t.Literal('admin'),
+          t.Literal('sender_manager'),
+          t.Literal('sender_assistant'),
+          t.Literal('transporter_manager'),
+          t.Literal('transporter_driver'),
+          t.Literal('receiver_manager'),
+          t.Literal('receiver_assistant'),
         ]),
         organizationId: t.Optional(t.String()),
         phone: t.Optional(t.String()),
@@ -167,7 +170,7 @@ export const userRoutes = new Elysia({ prefix: '/users' })
       return omitPassword(updated);
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         email: t.Optional(t.String({ format: 'email' })),
@@ -175,11 +178,13 @@ export const userRoutes = new Elysia({ prefix: '/users' })
         name: t.Optional(t.String({ minLength: 1 })),
         role: t.Optional(
           t.Union([
-            t.Literal('ffi_admin'),
-            t.Literal('ffi_planner'),
-            t.Literal('vendor_planner'),
-            t.Literal('driver'),
-            t.Literal('krani'),
+            t.Literal('admin'),
+            t.Literal('sender_manager'),
+            t.Literal('sender_assistant'),
+            t.Literal('transporter_manager'),
+            t.Literal('transporter_driver'),
+            t.Literal('receiver_manager'),
+            t.Literal('receiver_assistant'),
           ])
         ),
         organizationId: t.Optional(t.String()),
@@ -208,7 +213,7 @@ export const userRoutes = new Elysia({ prefix: '/users' })
       return { message: 'User deactivated' };
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       params: t.Object({ id: t.String() }),
     }
   );

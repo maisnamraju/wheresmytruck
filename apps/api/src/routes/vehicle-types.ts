@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { vehicleTypes } from '@wmt/db';
+import { UserRole } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   buildSearchCondition,
@@ -111,7 +112,7 @@ export const vehicleTypeRoutes = new Elysia({ prefix: '/vehicle-types' })
       return vt;
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       body: t.Object({
         code: t.String({ minLength: 1 }),
         name: t.String({ minLength: 1 }),
@@ -150,7 +151,7 @@ export const vehicleTypeRoutes = new Elysia({ prefix: '/vehicle-types' })
       return updated;
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         code: t.Optional(t.String({ minLength: 1 })),

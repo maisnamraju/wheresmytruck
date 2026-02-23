@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { organizations } from '@wmt/db';
+import { UserRole } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   buildSearchCondition,
@@ -93,7 +94,7 @@ export const organizationRoutes = new Elysia({ prefix: '/organizations' })
       return org;
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       body: t.Object({
         name: t.String({ minLength: 1 }),
         type: t.Union([t.Literal('shipper'), t.Literal('transporter')]),
@@ -124,7 +125,7 @@ export const organizationRoutes = new Elysia({ prefix: '/organizations' })
       return updated;
     },
     {
-      role: ['ffi_admin'],
+      role: [UserRole.ADMIN],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         name: t.Optional(t.String({ minLength: 1 })),
