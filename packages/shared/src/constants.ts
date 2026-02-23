@@ -133,3 +133,68 @@ export const BroadcastOrderStatus = {
 export type BroadcastOrderStatus = (typeof BroadcastOrderStatus)[keyof typeof BroadcastOrderStatus];
 
 export const LOADING_EFFICIENCY_FACTOR = 0.85;
+
+export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
+  [UserRole.ADMIN]: ['*'],
+  [UserRole.SENDER_MANAGER]: [
+    '/dashboard',
+    '/pengiriman/darat',
+    '/pengiriman/laut',
+    '/pengiriman/udara',
+    '/allocations',
+    '/confirmations',
+    '/delivery-status',
+    '/pod',
+    '/cost-claims',
+    '/broadcast-orders',
+    '/perencanaan',
+    '/operasional',
+    '/master/distributors',
+    '/master/plants',
+    '/master/products',
+    '/master/vehicle-types',
+    '/master/vehicles',
+    '/master/users',
+  ],
+  [UserRole.SENDER_ASSISTANT]: [
+    '/dashboard',
+    '/pengiriman/darat',
+    '/pengiriman/laut',
+    '/pengiriman/udara',
+    '/allocations',
+    '/confirmations',
+    '/delivery-status',
+    '/pod',
+    '/cost-claims',
+    '/broadcast-orders',
+    '/operasional',
+  ],
+  [UserRole.TRANSPORTER_MANAGER]: [
+    '/dashboard',
+    '/confirmations',
+    '/delivery-status',
+    '/broadcast-orders',
+    '/cost-claims',
+    '/operasional',
+    '/master/vehicles',
+  ],
+  [UserRole.TRANSPORTER_DRIVER]: [
+    '/delivery-status',
+  ],
+  [UserRole.RECEIVER_MANAGER]: [
+    '/dashboard',
+    '/delivery-status',
+    '/pod',
+  ],
+  [UserRole.RECEIVER_ASSISTANT]: [
+    '/delivery-status',
+    '/pod',
+  ],
+};
+
+export function hasAccess(role: UserRole | string, path: string): boolean {
+  const permissions = ROLE_PERMISSIONS[role as UserRole];
+  if (!permissions) return false;
+  if (permissions.includes('*')) return true;
+  return permissions.includes(path);
+}

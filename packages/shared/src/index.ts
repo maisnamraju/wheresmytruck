@@ -21,6 +21,8 @@ export {
   TRANSPORTER_ROLES,
   RECEIVER_ROLES,
   ORG_SCOPED_ROLES,
+  ROLE_PERMISSIONS,
+  hasAccess,
 } from './constants.js';
 
 // Schemas
