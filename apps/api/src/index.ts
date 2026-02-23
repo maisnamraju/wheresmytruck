@@ -27,6 +27,7 @@ import { gpsRoutes } from './routes/gps';
 import { broadcastOrderRoutes } from './routes/broadcast-orders';
 import { startAllocationExpiryCron } from './cron/allocation-expiry';
 import { startBroadcastOrderExpiryCron } from './cron/broadcast-order-expiry';
+import { startBroadcastQueueEscalationCron } from './cron/broadcast-queue-escalation';
 
 const app = new Elysia()
   .use(cors({
@@ -81,5 +82,6 @@ logger.info(`Server running on port ${app.server?.port}`);
 // Start background cron jobs
 startAllocationExpiryCron();
 startBroadcastOrderExpiryCron();
+startBroadcastQueueEscalationCron();
 
 export type App = typeof app;
