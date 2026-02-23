@@ -42,6 +42,7 @@ import {
 import { useAuthStore } from '@/stores/auth';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
+import { hasAccess } from '@wmt/shared';
 
 interface NavItem {
   label: string;
@@ -195,10 +196,15 @@ function MobileTopBar() {
 
 function MobileBottomNav() {
   const location = useLocation();
+  const { user } = useAuthStore();
+
+  const filteredMobileNav = mobileNavItems.filter((item) =>
+    hasAccess(user?.role || '', item.href)
+  );
 
   return (
     <nav className="flex h-16 items-center justify-around border-t bg-white">
-      {mobileNavItems.map((item) => {
+      {filteredMobileNav.map((item) => {
         const isActive = location.pathname === item.href;
         return (
           <Link
@@ -229,6 +235,23 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuthStore();
   const location = useLocation();
   const breadcrumbs = getBreadcrumb(location.pathname);
+
+  const filteredNavigation = navigation
+    .map((item) => {
+      if (item.href) {
+        return hasAccess(user?.role || '', item.href) ? item : null;
+      }
+      if (item.children) {
+        const allowedChildren = item.children.filter((child) =>
+          hasAccess(user?.role || '', child.href)
+        );
+        return allowedChildren.length > 0
+          ? { ...item, children: allowedChildren }
+          : null;
+      }
+      return item;
+    })
+    .filter(Boolean) as NavItem[];
 
   if (isMobile) {
     return (
@@ -262,7 +285,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         {/* Navigation */}
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {!sidebarCollapsed &&
-            navigation.map((item) => <SidebarItem key={item.label} item={item} />)}
+            filteredNavigation.map((item) => <SidebarItem key={item.label} item={item} />)}
         </nav>
       </aside>
 
