@@ -15,6 +15,7 @@ export {
   ProductCategory,
   ConsignmentPlanStatus,
   BroadcastOrderStatus,
+  BroadcastQueueStatus,
   LOADING_EFFICIENCY_FACTOR,
   SENDER_ROLES,
   SENDER_ADMIN_ROLES,

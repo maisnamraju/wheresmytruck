@@ -132,6 +132,15 @@ export const BroadcastOrderStatus = {
 } as const;
 export type BroadcastOrderStatus = (typeof BroadcastOrderStatus)[keyof typeof BroadcastOrderStatus];
 
+export const BroadcastQueueStatus = {
+  PENDING: 'pending',
+  ACTIVE: 'active',
+  EXPIRED: 'expired',
+  SKIPPED: 'skipped',
+  CONFIRMED: 'confirmed',
+} as const;
+export type BroadcastQueueStatus = (typeof BroadcastQueueStatus)[keyof typeof BroadcastQueueStatus];
+
 export const LOADING_EFFICIENCY_FACTOR = 0.85;
 
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
