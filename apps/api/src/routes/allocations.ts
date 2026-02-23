@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and, gte, lte, sql } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { allocations, deliveryOrders, organizations, plants, distributors } from '@wmt/db';
+import { UserRole, SENDER_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -35,7 +36,7 @@ export const allocationRoutes = new Elysia({ prefix: '/allocations' })
       }
 
       // Vendor filter: vendor_planner can only see their own org's allocations
-      if (user.role === 'vendor_planner' && user.organizationId) {
+      if (user.role === UserRole.TRANSPORTER_MANAGER && user.organizationId) {
         conditions.push(eq(allocations.transporterOrgId, user.organizationId));
       } else if (query.transporterOrgId) {
         conditions.push(eq(allocations.transporterOrgId, query.transporterOrgId));
@@ -162,7 +163,7 @@ export const allocationRoutes = new Elysia({ prefix: '/allocations' })
       };
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES],
       body: t.Object({
         file: t.File(),
         batch: t.Optional(t.String()),
@@ -184,7 +185,7 @@ export const allocationRoutes = new Elysia({ prefix: '/allocations' })
       if (query.status) {
         conditions.push(eq(allocations.status, query.status));
       }
-      if (user.role === 'vendor_planner' && user.organizationId) {
+      if (user.role === UserRole.TRANSPORTER_MANAGER && user.organizationId) {
         conditions.push(eq(allocations.transporterOrgId, user.organizationId));
       } else if (query.transporterOrgId) {
         conditions.push(eq(allocations.transporterOrgId, query.transporterOrgId));

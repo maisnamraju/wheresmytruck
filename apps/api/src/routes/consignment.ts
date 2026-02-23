@@ -2,7 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and, inArray, sql } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { products, vehicleTypes, consignmentPlans, consignmentPlanItems, deliveryOrders, broadcastOrders } from '@wmt/db';
-import { BroadcastOrderStatus, ConsignmentPlanStatus } from '@wmt/shared';
+import { BroadcastOrderStatus, ConsignmentPlanStatus, SENDER_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -75,7 +75,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
       };
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES],
       body: t.Object({
         items: t.Array(t.Object({
           productId: t.String(),
@@ -177,7 +177,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
       return plan;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES],
       body: t.Object({
         plantId: t.String(),
         distributorId: t.String(),
@@ -218,7 +218,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
       return paginatedResponse(data, totalResult[0].count, page, limit);
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES],
       query: t.Object({
         page: t.Optional(t.String()),
         limit: t.Optional(t.String()),
@@ -256,7 +256,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
       return { ...plan, items };
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES],
       params: t.Object({ id: t.String() }),
     }
   )
@@ -307,7 +307,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
       };
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES],
       params: t.Object({ id: t.String() }),
     }
   )
@@ -435,7 +435,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
       return { broadcastOrders: created, count: created.length };
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ROLES],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         deliveryDate: t.String(),
