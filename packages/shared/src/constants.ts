@@ -1,15 +1,24 @@
 export const UserRole = {
-  FFI_ADMIN: 'ffi_admin',
-  FFI_PLANNER: 'ffi_planner',
-  VENDOR_PLANNER: 'vendor_planner',
-  DRIVER: 'driver',
-  KRANI: 'krani',
+  ADMIN: 'admin',
+  SENDER_MANAGER: 'sender_manager',
+  SENDER_ASSISTANT: 'sender_assistant',
+  TRANSPORTER_MANAGER: 'transporter_manager',
+  TRANSPORTER_DRIVER: 'transporter_driver',
+  RECEIVER_MANAGER: 'receiver_manager',
+  RECEIVER_ASSISTANT: 'receiver_assistant',
 } as const;
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
 
+export const SENDER_ROLES: UserRole[] = [UserRole.ADMIN, UserRole.SENDER_MANAGER, UserRole.SENDER_ASSISTANT];
+export const SENDER_ADMIN_ROLES: UserRole[] = [UserRole.ADMIN, UserRole.SENDER_MANAGER];
+export const TRANSPORTER_ROLES: UserRole[] = [UserRole.TRANSPORTER_MANAGER, UserRole.TRANSPORTER_DRIVER];
+export const RECEIVER_ROLES: UserRole[] = [UserRole.RECEIVER_MANAGER, UserRole.RECEIVER_ASSISTANT];
+export const ORG_SCOPED_ROLES: UserRole[] = [...TRANSPORTER_ROLES, ...RECEIVER_ROLES];
+
 export const OrganizationType = {
-  SHIPPER: 'shipper',
+  SENDER: 'sender',
   TRANSPORTER: 'transporter',
+  RECEIVER: 'receiver',
 } as const;
 export type OrganizationType = (typeof OrganizationType)[keyof typeof OrganizationType];
 
