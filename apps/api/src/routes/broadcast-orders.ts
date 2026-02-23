@@ -260,11 +260,30 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
 
 
       // If this broadcast order came from a queue, mark the queue entry as confirmed
+      // and skip all remaining pending entries for the same slot
       if (updatedOrder.broadcastQueueId) {
+        const confirmedQueue = await db.query.broadcastQueues.findFirst({
+          where: eq(broadcastQueues.id, updatedOrder.broadcastQueueId),
+        });
+
         await db
           .update(broadcastQueues)
           .set({ status: BroadcastQueueStatus.CONFIRMED })
           .where(eq(broadcastQueues.id, updatedOrder.broadcastQueueId));
+
+        // Skip remaining pending entries for this slot
+        if (confirmedQueue) {
+          await db
+            .update(broadcastQueues)
+            .set({ status: BroadcastQueueStatus.SKIPPED })
+            .where(
+              and(
+                eq(broadcastQueues.consignmentPlanId, confirmedQueue.consignmentPlanId),
+                eq(broadcastQueues.slotIndex, confirmedQueue.slotIndex),
+                eq(broadcastQueues.status, 'pending'),
+              ),
+            );
+        }
       }
       // Create an allocation record
       const [allocation] = await db
