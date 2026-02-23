@@ -73,6 +73,7 @@ export { createVehicleTypeSchema, updateVehicleTypeSchema } from './schemas/vehi
 export {
   consignmentCalculateSchema,
   createConsignmentPlanSchema,
+  dispatchConsignmentPlanSchema,
 } from './schemas/consignment.js';
 export {
   broadcastPlanSchema,
@@ -113,6 +114,7 @@ export type {
   UpdateVehicleTypeInput,
   ConsignmentCalculateInput,
   CreateConsignmentPlanInput,
+  DispatchConsignmentPlanInput,
   BroadcastPlanInput,
   ConfirmBroadcastOrderInput,
   ReassignBroadcastOrderInput,

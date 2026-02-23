@@ -85,9 +85,10 @@ export type CreateVehicleTypeInput = z.infer<typeof createVehicleTypeSchema>;
 export type UpdateVehicleTypeInput = z.infer<typeof updateVehicleTypeSchema>;
 
 // Consignment types
-import type { consignmentCalculateSchema, createConsignmentPlanSchema } from '../schemas/consignment.js';
+import type { consignmentCalculateSchema, createConsignmentPlanSchema, dispatchConsignmentPlanSchema } from '../schemas/consignment.js';
 export type ConsignmentCalculateInput = z.infer<typeof consignmentCalculateSchema>;
 export type CreateConsignmentPlanInput = z.infer<typeof createConsignmentPlanSchema>;
+export type DispatchConsignmentPlanInput = z.infer<typeof dispatchConsignmentPlanSchema>;
 
 // Broadcast order types
 import type {
