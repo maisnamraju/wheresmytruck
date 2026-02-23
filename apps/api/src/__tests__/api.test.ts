@@ -5,9 +5,9 @@ const BASE_URL = 'http://localhost:3001';
 // ─── Shared State ────────────────────────────────────────────────────────────
 
 let adminToken = '';
-let plannerFfiToken = '';
-let vendorPlannerToken = '';
-let driverToken = '';
+let senderManagerToken = '';
+let transporterManagerToken = '';
+let transporterDriverToken = '';
 
 // IDs captured during tests for cross-referencing
 let adminUserId = '';
@@ -60,27 +60,27 @@ function authHeaders(token: string) {
 
 beforeAll(async () => {
   // Login as all four seeded users
-  const [adminRes, plannerFfiRes, vendorRes, driverRes] = await Promise.all([
+  const [adminRes, senderManagerRes, transporterManagerRes, transporterDriverRes] = await Promise.all([
     login('admin@ffi.co.id', 'password123'),
-    login('planner@ffi.co.id', 'password123'),
-    login('planner@maersk.co.id', 'password123'),
-    login('driver1@maersk.co.id', 'password123'),
+    login('manager@ffi.co.id', 'password123'),
+    login('manager@maersk.co.id', 'password123'),
+    login('transporterDriver@maersk.co.id', 'password123'),
   ]);
 
   const adminBody = await adminRes.json() as any;
-  const plannerFfiBody = await plannerFfiRes.json() as any;
-  const vendorBody = await vendorRes.json() as any;
-  const driverBody = await driverRes.json() as any;
+  const senderManagerBody = await senderManagerRes.json() as any;
+  const transporterManagerBody = await transporterManagerRes.json() as any;
+  const transporterDriverBody = await transporterDriverRes.json() as any;
 
   adminToken = adminBody.accessToken;
-  plannerFfiToken = plannerFfiBody.accessToken;
-  vendorPlannerToken = vendorBody.accessToken;
-  driverToken = driverBody.accessToken;
+  senderManagerToken = senderManagerBody.accessToken;
+  transporterManagerToken = transporterManagerBody.accessToken;
+  transporterDriverToken = transporterDriverBody.accessToken;
 
   adminUserId = adminBody.user.id;
   ffiOrgId = adminBody.user.organizationId;
-  maerskOrgId = vendorBody.user.organizationId;
-  driverUserId = driverBody.user.id;
+  maerskOrgId = transporterManagerBody.user.organizationId;
+  driverUserId = transporterDriverBody.user.id;
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -96,7 +96,7 @@ describe('Auth', () => {
     expect(typeof body.accessToken).toBe('string');
     expect(body.user).toBeDefined();
     expect(body.user.email).toBe('admin@ffi.co.id');
-    expect(body.user.role).toBe('ffi_admin');
+    expect(body.user.role).toBe('admin');
     expect(body.user.id).toBeDefined();
     expect(body.user.organizationId).toBeDefined();
   });
@@ -133,7 +133,7 @@ describe('Auth', () => {
     const body = await res.json() as any;
     expect(body.id).toBeDefined();
     expect(body.email).toBe('admin@ffi.co.id');
-    expect(body.role).toBe('ffi_admin');
+    expect(body.role).toBe('admin');
   });
 
   test('GET /api/auth/me without token returns 401', async () => {
@@ -252,10 +252,10 @@ describe('Organizations', () => {
     createdOrgId = body.id;
   });
 
-  test('POST /api/organizations as vendor_planner returns 403', async () => {
+  test('POST /api/organizations as transporter_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/organizations`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         name: 'Forbidden Org',
         type: 'shipper',
@@ -264,10 +264,10 @@ describe('Organizations', () => {
     expect(res.status).toBe(403);
   });
 
-  test('POST /api/organizations as driver returns 403', async () => {
+  test('POST /api/organizations as transporter_driver returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/organizations`, {
       method: 'POST',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         name: 'Forbidden Org',
         type: 'shipper',
@@ -276,10 +276,10 @@ describe('Organizations', () => {
     expect(res.status).toBe(403);
   });
 
-  test('POST /api/organizations as ffi_planner returns 403', async () => {
+  test('POST /api/organizations as sender_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/organizations`, {
       method: 'POST',
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
       body: JSON.stringify({
         name: 'Forbidden Org',
         type: 'shipper',
@@ -302,10 +302,10 @@ describe('Organizations', () => {
     expect(body.id).toBe(createdOrgId);
   });
 
-  test('PATCH /api/organizations/:id as vendor_planner returns 403', async () => {
+  test('PATCH /api/organizations/:id as transporter_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/organizations/${createdOrgId}`, {
       method: 'PATCH',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({ name: 'Nope' }),
     });
     expect(res.status).toBe(403);
@@ -399,7 +399,7 @@ describe('Users', () => {
         email: uniqueEmail,
         password: 'testpassword123',
         name: 'E2E Test User',
-        role: 'driver',
+        role: 'transporter_driver',
         organizationId: maerskOrgId,
         phone: '+6280000000001',
       }),
@@ -409,7 +409,7 @@ describe('Users', () => {
     expect(body.id).toBeDefined();
     expect(body.email).toBe(uniqueEmail);
     expect(body.name).toBe('E2E Test User');
-    expect(body.role).toBe('driver');
+    expect(body.role).toBe('transporter_driver');
     expect(body.passwordHash).toBeUndefined();
     createdUserId = body.id;
   });
@@ -422,7 +422,7 @@ describe('Users', () => {
         email: 'admin@ffi.co.id',
         password: 'testpassword123',
         name: 'Duplicate Admin',
-        role: 'ffi_admin',
+        role: 'admin',
       }),
     });
     expect(res.status).toBe(409);
@@ -430,29 +430,29 @@ describe('Users', () => {
     expect(body.error).toContain('already');
   });
 
-  test('POST /api/users as vendor_planner returns 403', async () => {
+  test('POST /api/users as transporter_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/users`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         email: 'forbidden@test.com',
         password: 'testpassword123',
         name: 'Forbidden',
-        role: 'driver',
+        role: 'transporter_driver',
       }),
     });
     expect(res.status).toBe(403);
   });
 
-  test('POST /api/users as driver returns 403', async () => {
+  test('POST /api/users as transporter_driver returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/users`, {
       method: 'POST',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         email: 'forbidden2@test.com',
         password: 'testpassword123',
         name: 'Forbidden',
-        role: 'driver',
+        role: 'transporter_driver',
       }),
     });
     expect(res.status).toBe(403);
@@ -474,10 +474,10 @@ describe('Users', () => {
     expect(body.passwordHash).toBeUndefined();
   });
 
-  test('PATCH /api/users/:id as vendor_planner returns 403', async () => {
+  test('PATCH /api/users/:id as transporter_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/users/${createdUserId}`, {
       method: 'PATCH',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({ name: 'Nope' }),
     });
     expect(res.status).toBe(403);
@@ -500,10 +500,10 @@ describe('Users', () => {
     expect(getBody.isActive).toBe(false);
   });
 
-  test('DELETE /api/users/:id as vendor_planner returns 403', async () => {
+  test('DELETE /api/users/:id as transporter_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/users/${adminUserId}`, {
       method: 'DELETE',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(403);
   });
@@ -516,9 +516,9 @@ describe('Users', () => {
     expect(res.status).toBe(404);
   });
 
-  test('vendor_planner sees only own org users', async () => {
+  test('transporter_manager sees only own org users', async () => {
     const res = await fetch(`${BASE_URL}/api/users`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -596,11 +596,11 @@ describe('Vehicles', () => {
     createdVehicleId = body.id;
   });
 
-  test('POST /api/vehicles as vendor_planner creates vehicle (201)', async () => {
+  test('POST /api/vehicles as transporter_manager creates vehicle (201)', async () => {
     const uniquePlate = `VP-${Date.now()}`;
     const res = await fetch(`${BASE_URL}/api/vehicles`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         plateNumber: uniquePlate,
         type: 'Built Up (BUP)',
@@ -629,10 +629,10 @@ describe('Vehicles', () => {
     expect(body.error).toContain('already');
   });
 
-  test('POST /api/vehicles as driver returns 403', async () => {
+  test('POST /api/vehicles as transporter_driver returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/vehicles`, {
       method: 'POST',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         plateNumber: 'DRIVER-PLATE-001',
         type: 'Container',
@@ -641,10 +641,10 @@ describe('Vehicles', () => {
     expect(res.status).toBe(403);
   });
 
-  test('POST /api/vehicles as ffi_planner returns 403', async () => {
+  test('POST /api/vehicles as sender_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/vehicles`, {
       method: 'POST',
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
       body: JSON.stringify({
         organizationId: maerskOrgId,
         plateNumber: 'FFI-PLANNER-001',
@@ -669,10 +669,10 @@ describe('Vehicles', () => {
     expect(body.capacityCbm).toBe('45.00');
   });
 
-  test('PATCH /api/vehicles/:id as driver returns 403', async () => {
+  test('PATCH /api/vehicles/:id as transporter_driver returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/vehicles/${createdVehicleId}`, {
       method: 'PATCH',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({ type: 'Nope' }),
     });
     expect(res.status).toBe(403);
@@ -690,9 +690,9 @@ describe('Vehicles', () => {
     expect(res.status).toBe(404);
   });
 
-  test('vendor_planner sees only own org vehicles', async () => {
+  test('transporter_manager sees only own org vehicles', async () => {
     const res = await fetch(`${BASE_URL}/api/vehicles`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -785,11 +785,11 @@ describe('Distributors', () => {
     createdDistributorId = body.id;
   });
 
-  test('POST /api/distributors as ffi_planner creates distributor (201)', async () => {
+  test('POST /api/distributors as sender_manager creates distributor (201)', async () => {
     const uniqueCode = `DIST-FP-${Date.now()}`;
     const res = await fetch(`${BASE_URL}/api/distributors`, {
       method: 'POST',
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
       body: JSON.stringify({
         distributorCode: uniqueCode,
         name: 'FFI Planner Distributor',
@@ -815,10 +815,10 @@ describe('Distributors', () => {
     expect(body.error).toContain('already');
   });
 
-  test('POST /api/distributors as vendor_planner returns 403', async () => {
+  test('POST /api/distributors as transporter_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/distributors`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         distributorCode: 'VP-DIST-001',
         name: 'Forbidden Dist',
@@ -827,10 +827,10 @@ describe('Distributors', () => {
     expect(res.status).toBe(403);
   });
 
-  test('POST /api/distributors as driver returns 403', async () => {
+  test('POST /api/distributors as transporter_driver returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/distributors`, {
       method: 'POST',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         distributorCode: 'DRIVER-DIST-001',
         name: 'Forbidden Dist',
@@ -857,12 +857,12 @@ describe('Distributors', () => {
     expect(body.city).toBe('Solo');
   });
 
-  test('PATCH /api/distributors/:id as vendor_planner returns 403', async () => {
+  test('PATCH /api/distributors/:id as transporter_manager returns 403', async () => {
     const res = await fetch(
       `${BASE_URL}/api/distributors/${createdDistributorId}`,
       {
         method: 'PATCH',
-        headers: authHeaders(vendorPlannerToken),
+        headers: authHeaders(transporterManagerToken),
         body: JSON.stringify({ name: 'Nope' }),
       },
     );
@@ -950,11 +950,11 @@ describe('Plants', () => {
     createdPlantId = body.id;
   });
 
-  test('POST /api/plants as ffi_planner creates plant (201)', async () => {
+  test('POST /api/plants as sender_manager creates plant (201)', async () => {
     const uniqueCode = `PLT-FP-${Date.now()}`;
     const res = await fetch(`${BASE_URL}/api/plants`, {
       method: 'POST',
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
       body: JSON.stringify({
         code: uniqueCode,
         name: 'Planner Plant',
@@ -980,10 +980,10 @@ describe('Plants', () => {
     expect(body.error).toContain('already');
   });
 
-  test('POST /api/plants as vendor_planner returns 403', async () => {
+  test('POST /api/plants as transporter_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/plants`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         code: 'VP-PLANT-001',
         name: 'Forbidden Plant',
@@ -992,10 +992,10 @@ describe('Plants', () => {
     expect(res.status).toBe(403);
   });
 
-  test('POST /api/plants as driver returns 403', async () => {
+  test('POST /api/plants as transporter_driver returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/plants`, {
       method: 'POST',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         code: 'DRIVER-PLANT-001',
         name: 'Forbidden Plant',
@@ -1019,10 +1019,10 @@ describe('Plants', () => {
     expect(body.city).toBe('Depok');
   });
 
-  test('PATCH /api/plants/:id as vendor_planner returns 403', async () => {
+  test('PATCH /api/plants/:id as transporter_manager returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/plants/${createdPlantId}`, {
       method: 'PATCH',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({ name: 'Nope' }),
     });
     expect(res.status).toBe(403);
@@ -1187,9 +1187,9 @@ describe('Allocations', () => {
     }
   });
 
-  test('GET /api/allocations vendor_planner sees only own org', async () => {
+  test('GET /api/allocations transporter_manager sees only own org', async () => {
     const res = await fetch(`${BASE_URL}/api/allocations`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -1246,7 +1246,7 @@ DO-IMPORT-001,GT_LAND,PLT-CKR,Test Ship To,DIST-JKT-001,Jakarta,10.5,5500,100,MA
     expect(body.errors).toBeArray();
   });
 
-  test('POST /api/allocations/import as vendor_planner returns 403', async () => {
+  test('POST /api/allocations/import as transporter_manager returns 403', async () => {
     const csv = `DO Number,Category,Plant,Ship-to-party,Distributor,Incoterms,Volume CBM,Weight KG,Pieces,Transporter Code
 DO-IMPORT-002,GT_LAND,PLT-CKR,Test,DIST-JKT-001,Jakarta,10,5000,100,MAERSK`;
 
@@ -1256,7 +1256,7 @@ DO-IMPORT-002,GT_LAND,PLT-CKR,Test,DIST-JKT-001,Jakarta,10,5000,100,MAERSK`;
 
     const res = await fetch(`${BASE_URL}/api/allocations/import`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${vendorPlannerToken}` },
+      headers: { Authorization: `Bearer ${transporterManagerToken}` },
       body: formData,
     });
     expect(res.status).toBe(403);
@@ -1301,7 +1301,7 @@ DO-IMPORT-ERR,GT_LAND,PLT-CKR,Test,DIST-JKT-001,Jakarta,10,5000,100,NONEXIST`;
 describe('Confirmations', () => {
   test('GET /api/confirmations returns list', async () => {
     const res = await fetch(`${BASE_URL}/api/confirmations`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -1311,7 +1311,7 @@ describe('Confirmations', () => {
 
   test('GET /api/confirmations?category=GT_LAND filters by category', async () => {
     const res = await fetch(`${BASE_URL}/api/confirmations?category=GT_LAND`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -1322,7 +1322,7 @@ describe('Confirmations', () => {
 
   test('GET /api/confirmations/stats returns counts', async () => {
     const res = await fetch(`${BASE_URL}/api/confirmations/stats`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -1332,10 +1332,10 @@ describe('Confirmations', () => {
     expect(typeof body.expired).toBe('number');
   });
 
-  test('POST /api/confirmations as vendor_planner confirms allocation', async () => {
+  test('POST /api/confirmations as transporter_manager confirms allocation', async () => {
     // Get a pending allocation
     const listRes = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     const listBody = await listRes.json() as any;
     const pendingAlloc = listBody.data[0];
@@ -1348,7 +1348,7 @@ describe('Confirmations', () => {
 
     const res = await fetch(`${BASE_URL}/api/confirmations`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         allocationId: pendingAlloc.id,
         status: 'confirmed',
@@ -1370,10 +1370,10 @@ describe('Confirmations', () => {
     expect(body.trip.tripCode).toMatch(/^TRIP-\d{8}\d{3}$/);
   });
 
-  test('POST /api/confirmations as vendor_planner rejects allocation', async () => {
+  test('POST /api/confirmations as transporter_manager rejects allocation', async () => {
     // Get another pending allocation
     const listRes = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     const listBody = await listRes.json() as any;
     const pendingAlloc = listBody.data[0];
@@ -1384,7 +1384,7 @@ describe('Confirmations', () => {
 
     const res = await fetch(`${BASE_URL}/api/confirmations`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         allocationId: pendingAlloc.id,
         status: 'not_confirmed',
@@ -1399,7 +1399,7 @@ describe('Confirmations', () => {
   test('POST /api/confirmations without vehicle when confirming returns 400', async () => {
     // Get a pending allocation
     const listRes = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     const listBody = await listRes.json() as any;
     const pendingAlloc = listBody.data[0];
@@ -1410,7 +1410,7 @@ describe('Confirmations', () => {
 
     const res = await fetch(`${BASE_URL}/api/confirmations`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         allocationId: pendingAlloc.id,
         status: 'confirmed',
@@ -1432,10 +1432,10 @@ describe('Confirmations', () => {
     expect(res.status).toBe(403);
   });
 
-  test('POST /api/confirmations as driver returns 403', async () => {
+  test('POST /api/confirmations as transporter_driver returns 403', async () => {
     const res = await fetch(`${BASE_URL}/api/confirmations`, {
       method: 'POST',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         allocationId: '00000000-0000-0000-0000-000000000000',
         status: 'confirmed',
@@ -1452,7 +1452,7 @@ describe('Confirmations', () => {
 
     const res = await fetch(`${BASE_URL}/api/confirmations/${confirmationId}`, {
       method: 'PATCH',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         vehiclePlate: 'B 5678 ABC',
         pickupTime: '10:00',
@@ -1480,7 +1480,7 @@ describe('Confirmations', () => {
       `${BASE_URL}/api/confirmations/00000000-0000-0000-0000-000000000000`,
       {
         method: 'PATCH',
-        headers: authHeaders(vendorPlannerToken),
+        headers: authHeaders(transporterManagerToken),
         body: JSON.stringify({ vehiclePlate: 'X 0000 Y' }),
       },
     );
@@ -1507,7 +1507,7 @@ DO-TRIP-GROUP-001,GT_LAND,PLT-CKR,Test,DIST-SBY-001,Surabaya,5,2500,50,MAERSK`;
 
     // Find the newly created allocation
     const listRes = await fetch(`${BASE_URL}/api/allocations?status=pending`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     const listBody = await listRes.json() as any;
     const newAlloc = listBody.data.find((a: any) => a.doNumber === 'DO-TRIP-GROUP-001');
@@ -1516,7 +1516,7 @@ DO-TRIP-GROUP-001,GT_LAND,PLT-CKR,Test,DIST-SBY-001,Surabaya,5,2500,50,MAERSK`;
       const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
       const confirmRes = await fetch(`${BASE_URL}/api/confirmations`, {
         method: 'POST',
-        headers: authHeaders(vendorPlannerToken),
+        headers: authHeaders(transporterManagerToken),
         body: JSON.stringify({
           allocationId: newAlloc.id,
           status: 'confirmed',
@@ -1744,9 +1744,9 @@ describe('Delivery Status', () => {
     expect(res.status).toBe(400);
   });
 
-  test('vendor planner is scoped to own org', async () => {
+  test('transporter manager is scoped to own org', async () => {
     const res = await fetch(`${BASE_URL}/api/delivery-status`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -1789,9 +1789,9 @@ describe('Dashboard', () => {
     expect(res.status).toBe(401);
   });
 
-  test('vendor planner sees scoped stats', async () => {
+  test('transporter manager sees scoped stats', async () => {
     const res = await fetch(`${BASE_URL}/api/dashboard/stats`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -1860,9 +1860,9 @@ describe('Tracking', () => {
     expect(res.status).toBe(401);
   });
 
-  test('vendor planner is scoped to own org', async () => {
+  test('transporter manager is scoped to own org', async () => {
     const res = await fetch(`${BASE_URL}/api/tracking`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -1908,17 +1908,17 @@ describe('POD', () => {
     }
   });
 
-  test('submits new POD as driver', async () => {
+  test('submits new POD as transporter_driver', async () => {
     // First get a DO ID
     const doRes = await fetch(`${BASE_URL}/api/delivery-orders`, {
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
     });
     const doBody = await doRes.json() as any;
     const doId = doBody.data[0].id;
 
     const res = await fetch(`${BASE_URL}/api/pod`, {
       method: 'POST',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         deliveryOrderId: doId,
         doNumber: '814536650',
@@ -1975,13 +1975,13 @@ describe('POD', () => {
   test('admin rejects a submitted POD', async () => {
     // Submit another POD first
     const doRes = await fetch(`${BASE_URL}/api/delivery-orders`, {
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
     });
     const doBody = await doRes.json() as any;
 
     const submitRes = await fetch(`${BASE_URL}/api/pod`, {
       method: 'POST',
-      headers: authHeaders(driverToken),
+      headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         deliveryOrderId: doBody.data[0].id,
         doNumber: '814536650',
@@ -2008,9 +2008,9 @@ describe('POD', () => {
     expect(res.status).toBe(401);
   });
 
-  test('vendor planner is scoped to own org', async () => {
+  test('transporter manager is scoped to own org', async () => {
     const res = await fetch(`${BASE_URL}/api/pod`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -2068,17 +2068,17 @@ describe('Cost Claims', () => {
     }
   });
 
-  test('submits new cost claim as vendor planner', async () => {
+  test('submits new cost claim as transporter manager', async () => {
     // Get a trip ID from the seeded data
     const trackingRes = await fetch(`${BASE_URL}/api/tracking`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     const trackingBody = await trackingRes.json() as any;
     const seedTripId = trackingBody.data.find((r: any) => r.tripCode)?.tripCode;
 
     // Get trips list to find trip ID
     const claimsRes = await fetch(`${BASE_URL}/api/cost-claims`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     const claimsBody = await claimsRes.json() as any;
     const existingTripId = claimsBody.data[0]?.tripId;
@@ -2086,7 +2086,7 @@ describe('Cost Claims', () => {
     if (existingTripId) {
       const res = await fetch(`${BASE_URL}/api/cost-claims`, {
         method: 'POST',
-        headers: authHeaders(vendorPlannerToken),
+        headers: authHeaders(transporterManagerToken),
         body: JSON.stringify({
           tripId: existingTripId,
           claimType: 'toll',
@@ -2166,15 +2166,15 @@ describe('Cost Claims', () => {
     }
   });
 
-  test('vendor planner cannot approve claims', async () => {
+  test('transporter manager cannot approve claims', async () => {
     const listRes = await fetch(`${BASE_URL}/api/cost-claims`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     const listBody = await listRes.json() as any;
     if (listBody.data.length > 0) {
       const res = await fetch(`${BASE_URL}/api/cost-claims/${listBody.data[0].id}/approve`, {
         method: 'PATCH',
-        headers: authHeaders(vendorPlannerToken),
+        headers: authHeaders(transporterManagerToken),
         body: JSON.stringify({}),
       });
       expect(res.status).toBe(403);
@@ -2186,9 +2186,9 @@ describe('Cost Claims', () => {
     expect(res.status).toBe(401);
   });
 
-  test('vendor planner is scoped to own org', async () => {
+  test('transporter manager is scoped to own org', async () => {
     const res = await fetch(`${BASE_URL}/api/cost-claims`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -2284,7 +2284,7 @@ describe('Perencanaan', () => {
   test('GET /api/perencanaan requires ffi role', async () => {
     const today = new Date().toISOString().split('T')[0];
     const res = await fetch(`${BASE_URL}/api/perencanaan?startDate=${today}&endDate=${today}`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(403);
   });
@@ -2351,9 +2351,9 @@ describe('Operasional', () => {
     expect(res.status).toBe(401);
   });
 
-  test('vendor planner only sees own org trips', async () => {
+  test('transporter manager only sees own org trips', async () => {
     const res = await fetch(`${BASE_URL}/api/operasional?page=1&limit=10`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -2370,17 +2370,17 @@ describe('Broadcast Orders', () => {
   test('POST /api/consignment/calculate returns recommendations', async () => {
     // First we need a product and plant/distributor. Get existing ones.
     const productsRes = await fetch(`${BASE_URL}/api/products?limit=1`, {
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
     });
     const productsBody = await productsRes.json() as any;
 
     const plantsRes = await fetch(`${BASE_URL}/api/plants?limit=1`, {
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
     });
     const plantsBody = await plantsRes.json() as any;
 
     const distributorsRes = await fetch(`${BASE_URL}/api/distributors?limit=1`, {
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
     });
     const distributorsBody = await distributorsRes.json() as any;
 
@@ -2392,7 +2392,7 @@ describe('Broadcast Orders', () => {
 
     const res = await fetch(`${BASE_URL}/api/consignment/calculate`, {
       method: 'POST',
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
       body: JSON.stringify({
         items: [{ productId: productsBody.data[0].id, caseQuantity: 100 }],
         plantId: plantsBody.data[0].id,
@@ -2408,18 +2408,18 @@ describe('Broadcast Orders', () => {
 
   test('POST /api/consignment/plans creates a plan', async () => {
     // Get test data
-    const productsRes = await fetch(`${BASE_URL}/api/products?limit=1`, { headers: authHeaders(plannerFfiToken) });
+    const productsRes = await fetch(`${BASE_URL}/api/products?limit=1`, { headers: authHeaders(senderManagerToken) });
     const productsBody = await productsRes.json() as any;
-    const plantsRes = await fetch(`${BASE_URL}/api/plants?limit=1`, { headers: authHeaders(plannerFfiToken) });
+    const plantsRes = await fetch(`${BASE_URL}/api/plants?limit=1`, { headers: authHeaders(senderManagerToken) });
     const plantsBody = await plantsRes.json() as any;
-    const distributorsRes = await fetch(`${BASE_URL}/api/distributors?limit=1`, { headers: authHeaders(plannerFfiToken) });
+    const distributorsRes = await fetch(`${BASE_URL}/api/distributors?limit=1`, { headers: authHeaders(senderManagerToken) });
     const distributorsBody = await distributorsRes.json() as any;
 
     if (!productsBody.data?.length) return;
 
     const res = await fetch(`${BASE_URL}/api/consignment/plans`, {
       method: 'POST',
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
       body: JSON.stringify({
         plantId: plantsBody.data[0].id,
         distributorId: distributorsBody.data[0].id,
@@ -2439,7 +2439,7 @@ describe('Broadcast Orders', () => {
     if (!consignmentPlanId) return;
     const res = await fetch(`${BASE_URL}/api/consignment/plans/${consignmentPlanId}/confirm`, {
       method: 'POST',
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
       body: '{}',
     });
     expect(res.status).toBe(200);
@@ -2452,7 +2452,7 @@ describe('Broadcast Orders', () => {
     const today = new Date().toISOString().split('T')[0];
     const res = await fetch(`${BASE_URL}/api/consignment/plans/${consignmentPlanId}/broadcast`, {
       method: 'POST',
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
       body: JSON.stringify({ deliveryDate: today }),
     });
     expect(res.status).toBe(201);
@@ -2464,7 +2464,7 @@ describe('Broadcast Orders', () => {
 
   test('GET /api/broadcast-orders lists orders', async () => {
     const res = await fetch(`${BASE_URL}/api/broadcast-orders?page=1&limit=20`, {
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -2475,7 +2475,7 @@ describe('Broadcast Orders', () => {
   test('GET /api/broadcast-orders/:id returns single order', async () => {
     if (!broadcastOrderId) return;
     const res = await fetch(`${BASE_URL}/api/broadcast-orders/${broadcastOrderId}`, {
-      headers: authHeaders(plannerFfiToken),
+      headers: authHeaders(senderManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -2483,9 +2483,9 @@ describe('Broadcast Orders', () => {
     expect(body.status).toBe('open');
   });
 
-  test('vendor planner can see open broadcast orders', async () => {
+  test('transporter manager can see open broadcast orders', async () => {
     const res = await fetch(`${BASE_URL}/api/broadcast-orders?status=open`, {
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
     });
     expect(res.status).toBe(200);
     const body = await res.json() as any;
@@ -2496,7 +2496,7 @@ describe('Broadcast Orders', () => {
     if (!broadcastOrderId) return;
     const res = await fetch(`${BASE_URL}/api/broadcast-orders/${broadcastOrderId}/claim`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: '{}',
     });
     expect(res.status).toBe(200);
@@ -2510,7 +2510,7 @@ describe('Broadcast Orders', () => {
     if (!broadcastOrderId) return;
     const res = await fetch(`${BASE_URL}/api/broadcast-orders/${broadcastOrderId}/claim`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: '{}',
     });
     expect(res.status).toBe(409);
@@ -2521,7 +2521,7 @@ describe('Broadcast Orders', () => {
     const today = new Date().toISOString().split('T')[0];
     const res = await fetch(`${BASE_URL}/api/broadcast-orders/${broadcastOrderId}/confirm`, {
       method: 'POST',
-      headers: authHeaders(vendorPlannerToken),
+      headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         vehiclePlate: 'B 1234 XY',
         pickupDate: today,
