@@ -8,7 +8,7 @@ export const users = pgTable(
     email: varchar('email', { length: 255 }).unique().notNull(),
     passwordHash: varchar('password_hash', { length: 255 }).notNull(),
     name: varchar('name', { length: 255 }).notNull(),
-    role: varchar('role', { length: 50 }).notNull(), // 'ffi_admin' | 'ffi_planner' | 'vendor_planner' | 'driver' | 'krani'
+    role: varchar('role', { length: 50 }).notNull(), // 'admin' | 'sender_manager' | 'sender_assistant' | 'transporter_manager' | 'transporter_driver' | 'receiver_manager' | 'receiver_assistant'
     organizationId: uuid('organization_id').references(() => organizations.id),
     phone: varchar('phone', { length: 20 }),
     isActive: boolean('is_active').default(true),

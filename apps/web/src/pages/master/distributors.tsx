@@ -36,10 +36,12 @@ import { api } from '@/lib/api';
 interface Distributor {
   id: string;
   name: string;
-  code: string;
-  address: string;
+  distributorCode: string;
   city: string;
-  status: string;
+  province: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  isActive: boolean;
   createdAt: string;
 }
 
@@ -52,9 +54,9 @@ interface PaginatedResponse {
 
 const createDistributorSchema = z.object({
   name: z.string().min(1, 'Name is required'),
-  code: z.string().min(1, 'Code is required'),
-  address: z.string().min(1, 'Address is required'),
+  distributorCode: z.string().min(1, 'Code is required'),
   city: z.string().min(1, 'City is required'),
+  province: z.string().optional(),
 });
 
 type CreateDistributorForm = z.infer<typeof createDistributorSchema>;
@@ -124,17 +126,10 @@ export function DistributorsPage() {
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="code">Code</Label>
-                <Input id="code" {...register('code')} />
-                {errors.code && (
-                  <p className="text-sm text-red-500">{errors.code.message}</p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="address">Address</Label>
-                <Input id="address" {...register('address')} />
-                {errors.address && (
-                  <p className="text-sm text-red-500">{errors.address.message}</p>
+                <Label htmlFor="distributorCode">Code</Label>
+                <Input id="distributorCode" {...register('distributorCode')} />
+                {errors.distributorCode && (
+                  <p className="text-sm text-red-500">{errors.distributorCode.message}</p>
                 )}
               </div>
               <div className="space-y-2">
@@ -142,6 +137,13 @@ export function DistributorsPage() {
                 <Input id="city" {...register('city')} />
                 {errors.city && (
                   <p className="text-sm text-red-500">{errors.city.message}</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="province">Province</Label>
+                <Input id="province" {...register('province')} />
+                {errors.province && (
+                  <p className="text-sm text-red-500">{errors.province.message}</p>
                 )}
               </div>
               <DialogFooter>
@@ -198,13 +200,13 @@ export function DistributorsPage() {
               distributors.map((distributor) => (
                 <TableRow key={distributor.id}>
                   <TableCell className="font-medium">{distributor.name}</TableCell>
-                  <TableCell>{distributor.code}</TableCell>
-                  <TableCell>{distributor.city}</TableCell>
+                  <TableCell>{distributor.distributorCode}</TableCell>
+                  <TableCell>{[distributor.city, distributor.province].filter(Boolean).join(', ')}</TableCell>
                   <TableCell>
                     <Badge
-                      variant={distributor.status === 'ACTIVE' ? 'default' : 'secondary'}
+                      variant={distributor.isActive ? 'default' : 'secondary'}
                     >
-                      {distributor.status}
+                      {distributor.isActive ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
                   <TableCell>

@@ -2,7 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { distributors } from '@wmt/db';
-import { SENDER_ADMIN_ROLES } from '@frisianflag/shared';
+import { SENDER_ADMIN_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   buildSearchCondition,

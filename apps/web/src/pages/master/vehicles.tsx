@@ -44,9 +44,10 @@ interface Vehicle {
   id: string;
   plateNumber: string;
   type: string;
-  capacity: number;
-  status: string;
-  organizationId: string;
+  capacityCbm: string | null;
+  capacityKg: string | null;
+  isActive: boolean;
+  organizationId: string | null;
   createdAt: string;
 }
 
@@ -60,7 +61,9 @@ interface PaginatedResponse {
 const createVehicleSchema = z.object({
   plateNumber: z.string().min(1, 'Plate number is required'),
   type: z.string().min(1, 'Type is required'),
-  capacity: z.coerce.number().min(1, 'Capacity must be at least 1'),
+  capacityCbm: z.string().optional(),
+  capacityKg: z.string().optional(),
+  organizationId: z.string().optional(),
 });
 
 type CreateVehicleForm = z.infer<typeof createVehicleSchema>;
@@ -146,11 +149,22 @@ export function VehiclesPage() {
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="capacity">Capacity (tons)</Label>
-                <Input id="capacity" type="number" {...register('capacity')} />
-                {errors.capacity && (
-                  <p className="text-sm text-red-500">{errors.capacity.message}</p>
+                <Label htmlFor="capacityCbm">Capacity (CBM)</Label>
+                <Input id="capacityCbm" {...register('capacityCbm')} />
+                {errors.capacityCbm && (
+                  <p className="text-sm text-red-500">{errors.capacityCbm.message}</p>
                 )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="capacityKg">Capacity (KG)</Label>
+                <Input id="capacityKg" {...register('capacityKg')} />
+                {errors.capacityKg && (
+                  <p className="text-sm text-red-500">{errors.capacityKg.message}</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="organizationId">Organization ID</Label>
+                <Input id="organizationId" {...register('organizationId')} />
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
@@ -207,12 +221,14 @@ export function VehiclesPage() {
                 <TableRow key={vehicle.id}>
                   <TableCell className="font-medium">{vehicle.plateNumber}</TableCell>
                   <TableCell>{vehicle.type}</TableCell>
-                  <TableCell>{vehicle.capacity} tons</TableCell>
+                  <TableCell>
+                    {vehicle.capacityCbm || '-'} CBM / {vehicle.capacityKg || '-'} KG
+                  </TableCell>
                   <TableCell>
                     <Badge
-                      variant={vehicle.status === 'ACTIVE' ? 'default' : 'secondary'}
+                      variant={vehicle.isActive ? 'default' : 'secondary'}
                     >
-                      {vehicle.status}
+                      {vehicle.isActive ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
                   <TableCell>

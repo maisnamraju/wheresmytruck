@@ -19,6 +19,7 @@ import {
   paginatedResponse,
 } from '../services/pagination';
 import { createOrGroupTrip } from '../services/trip';
+import { logger } from '../lib/logger';
 
 export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
   .use(jwtPlugin)
@@ -303,7 +304,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
           deliveryOrderId: order.deliveryOrderId,
         });
       } catch (err: any) {
-        console.error('Trip creation failed:', err.message);
+        logger.error('Trip creation failed', { error: err.message });
       }
 
       // Check if ALL broadcast orders for this consignment plan are now confirmed

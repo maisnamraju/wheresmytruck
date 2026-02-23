@@ -17,9 +17,31 @@ interface AuthState {
   setUser: (user: User | null) => void;
 }
 
+// Restore persisted auth on init
+function getPersistedAuth(): { user: User | null; token: string | null } {
+  try {
+    const token = localStorage.getItem('token');
+    const userJson = localStorage.getItem('user');
+    if (token && userJson) {
+      const user = JSON.parse(userJson) as User;
+      return { user, token };
+    }
+  } catch {
+    // Corrupted localStorage — clear it
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  }
+  return { user: null, token: null };
+}
+
+const persisted = getPersistedAuth();
+if (persisted.token) {
+  api.setToken(persisted.token);
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
-  user: null,
-  isAuthenticated: false,
+  user: persisted.user,
+  isAuthenticated: !!persisted.token,
 
   login: async (email: string, password: string) => {
     const response = await api.post<{ accessToken: string; user: User }>('/auth/login', {
@@ -28,16 +50,24 @@ export const useAuthStore = create<AuthState>((set) => ({
     });
     api.setToken(response.accessToken);
     localStorage.setItem('token', response.accessToken);
+    localStorage.setItem('user', JSON.stringify(response.user));
     set({ user: response.user, isAuthenticated: true });
   },
 
   logout: () => {
     api.setToken(null);
     localStorage.removeItem('token');
+    localStorage.removeItem('user');
     set({ user: null, isAuthenticated: false });
+    window.location.href = '/login';
   },
 
   setUser: (user: User | null) => {
+    if (user) {
+      localStorage.setItem('user', JSON.stringify(user));
+    } else {
+      localStorage.removeItem('user');
+    }
     set({ user, isAuthenticated: !!user });
   },
 }));

@@ -1,6 +1,7 @@
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { allocations } from '@wmt/db';
+import { logger } from '../lib/logger';
 
 const EXPIRY_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 const EXPIRY_HOURS = 24;
@@ -27,15 +28,15 @@ async function expirePendingAllocations() {
       .returning({ id: allocations.id });
 
     if (result.length > 0) {
-      console.log(`[Cron] Expired ${result.length} pending allocations`);
+      logger.info('Expired pending allocations', { count: result.length });
     }
   } catch (err) {
-    console.error('[Cron] Allocation expiry error:', err);
+    logger.error('Allocation expiry error', { error: (err as Error).message });
   }
 }
 
 export function startAllocationExpiryCron() {
-  console.log('[Cron] Allocation expiry cron started (every 5 min)');
+  logger.info('Allocation expiry cron started', { intervalMs: EXPIRY_INTERVAL_MS });
   setInterval(expirePendingAllocations, EXPIRY_INTERVAL_MS);
   // Run once on startup
   expirePendingAllocations();

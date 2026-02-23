@@ -1,5 +1,7 @@
 import { Elysia } from 'elysia';
 import { cors } from '@elysiajs/cors';
+import { logger } from './lib/logger';
+import { requestLogger } from './middleware/request-logger';
 import { authRoutes } from './routes/auth';
 import { organizationRoutes } from './routes/organizations';
 import { userRoutes } from './routes/users';
@@ -31,6 +33,7 @@ const app = new Elysia()
     origin: (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:5174').split(','),
     credentials: true,
   }))
+  .use(requestLogger)
   .get('/health', () => ({ status: 'ok', timestamp: new Date().toISOString() }))
   .group('/api', (app) =>
     app
@@ -67,13 +70,13 @@ const app = new Elysia()
       set.status = 404;
       return { error: 'Not found' };
     }
-    console.error('Unhandled error:', error);
+    logger.error('Unhandled error', { code, error: error.message });
     set.status = 500;
     return { error: 'Internal server error' };
   })
   .listen(Number(process.env.API_PORT) || 3001);
 
-console.log(`🚛 Where's My Truck API running on port ${app.server?.port}`);
+logger.info(`Server running on port ${app.server?.port}`);
 
 // Start background cron jobs
 startAllocationExpiryCron();

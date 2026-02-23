@@ -45,7 +45,7 @@ interface Organization {
   name: string;
   type: string;
   code: string;
-  status: string;
+  isActive: boolean;
   createdAt: string;
 }
 
@@ -138,8 +138,8 @@ export function OrganizationsPage() {
                     <SelectValue placeholder="Select type" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="TRANSPORTER">Transporter</SelectItem>
-                    <SelectItem value="SHIPPER">Shipper</SelectItem>
+                    <SelectItem value="transporter">Transporter</SelectItem>
+                    <SelectItem value="shipper">Shipper</SelectItem>
                   </SelectContent>
                 </Select>
                 {errors.type && (
@@ -211,9 +211,9 @@ export function OrganizationsPage() {
                   <TableCell>{org.code}</TableCell>
                   <TableCell>
                     <Badge
-                      variant={org.status === 'ACTIVE' ? 'default' : 'secondary'}
+                      variant={org.isActive ? 'default' : 'secondary'}
                     >
-                      {org.status}
+                      {org.isActive ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
                   <TableCell>

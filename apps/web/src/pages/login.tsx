@@ -7,7 +7,34 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
 import { useAuthStore } from '@/stores/auth';
+
+const DEMO_ACCOUNTS = [
+  {
+    group: 'Sender',
+    accounts: [
+      { name: 'Admin FFI', email: 'admin@ffi.co.id', role: 'admin', org: 'Frisian Flag Indonesia' },
+      { name: 'Manager FFI', email: 'manager@ffi.co.id', role: 'sender_manager', org: 'Frisian Flag Indonesia' },
+      { name: 'Assistant FFI', email: 'assistant@ffi.co.id', role: 'sender_assistant', org: 'Frisian Flag Indonesia' },
+    ],
+  },
+  {
+    group: 'Transporter',
+    accounts: [
+      { name: 'Manager Maersk', email: 'manager@maersk.co.id', role: 'transporter_manager', org: 'PT Maersk Indonesia' },
+      { name: 'Budi Santoso', email: 'transporterDriver@maersk.co.id', role: 'transporter_driver', org: 'PT Maersk Indonesia' },
+    ],
+  },
+  {
+    group: 'Receiver',
+    accounts: [
+      { name: 'Warehouse Manager', email: 'warehouse@distjkt.co.id', role: 'receiver_manager', org: 'PT Distribusi Jakarta Utama' },
+      { name: 'Assistant Dist JKT', email: 'assistant@distjkt.co.id', role: 'receiver_assistant', org: 'PT Distribusi Jakarta Utama' },
+    ],
+  },
+];
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -21,6 +48,7 @@ export function LoginPage() {
   const { login } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
 
   const {
     register,
@@ -29,6 +57,19 @@ export function LoginPage() {
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
   });
+
+  const handleDemoLogin = async (email: string) => {
+    try {
+      setDemoLoading(email);
+      setError(null);
+      await login(email, 'password123');
+      navigate({ to: '/dashboard' });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo login failed');
+    } finally {
+      setDemoLoading(null);
+    }
+  };
 
   const onSubmit = async (data: LoginForm) => {
     try {
@@ -82,10 +123,44 @@ export function LoginPage() {
                 <p className="text-sm text-red-500">{errors.password.message}</p>
               )}
             </div>
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button type="submit" className="w-full" disabled={loading || !!demoLoading}>
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
+
+          <div className="relative my-4">
+            <Separator />
+            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-2 text-xs text-muted-foreground">
+              or use a demo account
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {DEMO_ACCOUNTS.map((group) => (
+              <div key={group.group}>
+                <p className="text-xs font-medium text-muted-foreground mb-1.5">{group.group}</p>
+                <div className="space-y-1.5">
+                  {group.accounts.map((account) => (
+                    <button
+                      key={account.email}
+                      type="button"
+                      disabled={loading || !!demoLoading}
+                      onClick={() => handleDemoLogin(account.email)}
+                      className="flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm transition-colors hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <div>
+                        <span className="font-medium">{account.name}</span>
+                        <span className="ml-2 text-xs text-muted-foreground">{account.org}</span>
+                      </div>
+                      <Badge variant="secondary" className="text-xs">
+                        {demoLoading === account.email ? 'Signing in...' : account.role.replace('_', ' ')}
+                      </Badge>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
     </div>

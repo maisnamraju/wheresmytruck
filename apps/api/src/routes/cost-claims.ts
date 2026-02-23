@@ -6,7 +6,7 @@ import {
   trips,
   deliveryOrders,
 } from '@wmt/db';
-import { UserRole, SENDER_ADMIN_ROLES, ORG_SCOPED_ROLES } from '@frisianflag/shared';
+import { UserRole, SENDER_ADMIN_ROLES, ORG_SCOPED_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,

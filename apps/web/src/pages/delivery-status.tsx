@@ -126,22 +126,24 @@ function getNextAction(currentStatus: string): {
 
 interface EntranceFormValues {
   selectedDOs: string[];
-  vehiclePlate: string;
+  vehiclePlateVerified: string;
   driverPhone: string;
-  ktp: boolean;
-  sim: boolean;
-  stnk: boolean;
-  kir: boolean;
+  hasKtp: boolean;
+  hasSim: boolean;
+  hasStnk: boolean;
+  hasKir: boolean;
   truckPhotoKey: string;
 }
 
 interface StuffingFormValues {
+  deliveryOrderId: string;
   action: 'start' | 'finish';
 }
 
 interface ExitFormValues {
+  deliveryOrderId: string;
   volume: string;
-  vehiclePlate: string;
+  vehicleNo: string;
   driverPhone: string;
 }
 
@@ -302,12 +304,12 @@ function EntranceDialog({
   const { register, handleSubmit, reset, setValue, watch } = useForm<EntranceFormValues>({
     defaultValues: {
       selectedDOs: [],
-      vehiclePlate: '',
+      vehiclePlateVerified: '',
       driverPhone: '',
-      ktp: false,
-      sim: false,
-      stnk: false,
-      kir: false,
+      hasKtp: false,
+      hasSim: false,
+      hasStnk: false,
+      hasKir: false,
       truckPhotoKey: '',
     },
   });
@@ -370,7 +372,7 @@ function EntranceDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Vehicle No</Label>
-              <Input {...register('vehiclePlate')} placeholder="B 1234 XYZ" />
+              <Input {...register('vehiclePlateVerified')} placeholder="B 1234 XYZ" />
             </div>
             <div className="space-y-2">
               <Label>Driver Phone</Label>
@@ -382,9 +384,9 @@ function EntranceDialog({
           <div className="space-y-2">
             <Label>Document Checklist</Label>
             <div className="grid grid-cols-2 gap-3">
-              {(['ktp', 'sim', 'stnk', 'kir'] as const).map((doc) => (
+              {(['hasKtp', 'hasSim', 'hasStnk', 'hasKir'] as const).map((doc) => (
                 <div key={doc} className="space-y-1">
-                  <span className="text-sm font-medium uppercase">{doc}</span>
+                  <span className="text-sm font-medium uppercase">{doc.replace('has', '')}</span>
                   <div className="flex items-center gap-4">
                     <label className="flex items-center gap-1.5 text-sm">
                       <input
@@ -459,7 +461,7 @@ function StuffingDialog({
 
   const handleFormSubmit = () => {
     if (!trip) return;
-    onSubmit(trip.tripId, { action: stuffingAction });
+    onSubmit(trip.tripId, { deliveryOrderId: trip.deliveryOrders[0]?.doId || '', action: stuffingAction });
   };
 
   if (!trip) return null;
@@ -517,8 +519,9 @@ function ExitDialog({
 }) {
   const { register, handleSubmit, reset } = useForm<ExitFormValues>({
     defaultValues: {
+      deliveryOrderId: '',
       volume: '',
-      vehiclePlate: '',
+      vehicleNo: '',
       driverPhone: '',
     },
   });
@@ -530,7 +533,7 @@ function ExitDialog({
 
   const handleFormSubmit = (data: ExitFormValues) => {
     if (!trip) return;
-    onSubmit(trip.tripId, data);
+    onSubmit(trip.tripId, { ...data, deliveryOrderId: trip.deliveryOrders[0]?.doId || '' });
     reset();
   };
 
@@ -554,7 +557,7 @@ function ExitDialog({
           </div>
           <div className="space-y-2">
             <Label>Vehicle No</Label>
-            <Input {...register('vehiclePlate')} placeholder="B 1234 XYZ" />
+            <Input {...register('vehicleNo')} placeholder="B 1234 XYZ" />
           </div>
           <div className="space-y-2">
             <Label>Driver Phone</Label>
@@ -661,15 +664,13 @@ export default function DeliveryStatusPage() {
     }) =>
       api.post(`/delivery-status/${tripId}/entrance`, {
         deliveryOrderIds: body.selectedDOs,
-        vehiclePlate: body.vehiclePlate,
+        vehiclePlateVerified: body.vehiclePlateVerified,
         driverPhone: body.driverPhone,
-        documents: {
-          ktp: body.ktp,
-          sim: body.sim,
-          stnk: body.stnk,
-          kir: body.kir,
-        },
-        truckPhotoKey: body.truckPhotoKey || undefined,
+        hasKtp: body.hasKtp,
+        hasSim: body.hasSim,
+        hasStnk: body.hasStnk,
+        hasKir: body.hasKir,
+        truckPhotoKey: body.truckPhotoKey || '',
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery-status'] });
@@ -685,7 +686,7 @@ export default function DeliveryStatusPage() {
     }: {
       tripId: string;
       body: StuffingFormValues;
-    }) => api.post(`/delivery-status/${tripId}/stuffing`, { action: body.action }),
+    }) => api.post(`/delivery-status/${tripId}/stuffing`, { deliveryOrderId: body.deliveryOrderId, action: body.action }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery-status'] });
       setStuffingOpen(false);
@@ -702,8 +703,9 @@ export default function DeliveryStatusPage() {
       body: ExitFormValues;
     }) =>
       api.post(`/delivery-status/${tripId}/exit`, {
-        volume: body.volume ? Number(body.volume) : undefined,
-        vehiclePlate: body.vehiclePlate,
+        deliveryOrderId: body.deliveryOrderId,
+        volume: body.volume ? Number(body.volume) : 0,
+        vehicleNo: body.vehicleNo,
         driverPhone: body.driverPhone,
       }),
     onSuccess: () => {
@@ -714,8 +716,8 @@ export default function DeliveryStatusPage() {
   });
 
   const simpleActionMutation = useMutation({
-    mutationFn: ({ tripId, endpoint }: { tripId: string; endpoint: string }) =>
-      api.post(`/delivery-status/${tripId}/${endpoint}`, {}),
+    mutationFn: ({ tripId, endpoint, body }: { tripId: string; endpoint: string; body: Record<string, unknown> }) =>
+      api.post(`/delivery-status/${tripId}/${endpoint}`, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['delivery-status'] });
       setSimpleDialogOpen(false);
@@ -770,7 +772,13 @@ export default function DeliveryStatusPage() {
   };
 
   const handleSimpleAction = (tripId: string) => {
-    simpleActionMutation.mutate({ tripId, endpoint: simpleActionEndpoint });
+    const doId = selectedTrip?.deliveryOrders[0]?.doId || '';
+    if (simpleActionEndpoint === 'arrival') {
+      simpleActionMutation.mutate({ tripId, endpoint: 'arrival', body: { deliveryOrderId: doId } });
+    } else {
+      const action = selectedTrip?.currentStatus === 'arrival_destination' ? 'start' : 'finish';
+      simpleActionMutation.mutate({ tripId, endpoint: 'unloading', body: { deliveryOrderId: doId, action } });
+    }
   };
 
   const trips = data?.data || [];

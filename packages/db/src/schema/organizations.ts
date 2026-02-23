@@ -5,7 +5,7 @@ export const organizations = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     name: varchar('name', { length: 255 }).notNull(),
-    type: varchar('type', { length: 50 }).notNull(), // 'shipper' | 'transporter'
+    type: varchar('type', { length: 50 }).notNull(), // 'sender' | 'transporter' | 'receiver'
     code: varchar('code', { length: 50 }).unique(),
     isActive: boolean('is_active').default(true),
     createdAt: timestamp('created_at').defaultNow(),

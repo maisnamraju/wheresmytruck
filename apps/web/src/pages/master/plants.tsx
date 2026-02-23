@@ -7,7 +7,6 @@ import { Plus, Search, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -37,10 +36,9 @@ interface Plant {
   id: string;
   name: string;
   code: string;
-  address: string;
   city: string;
-  status: string;
-  organizationId: string;
+  latitude: string | null;
+  longitude: string | null;
   createdAt: string;
 }
 
@@ -54,7 +52,6 @@ interface PaginatedResponse {
 const createPlantSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   code: z.string().min(1, 'Code is required'),
-  address: z.string().min(1, 'Address is required'),
   city: z.string().min(1, 'City is required'),
 });
 
@@ -130,13 +127,6 @@ export function PlantsPage() {
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="address">Address</Label>
-                <Input id="address" {...register('address')} />
-                {errors.address && (
-                  <p className="text-sm text-red-500">{errors.address.message}</p>
-                )}
-              </div>
-              <div className="space-y-2">
                 <Label htmlFor="city">City</Label>
                 <Input id="city" {...register('city')} />
                 {errors.city && (
@@ -176,20 +166,19 @@ export function PlantsPage() {
               <TableHead>Name</TableHead>
               <TableHead>Code</TableHead>
               <TableHead>City</TableHead>
-              <TableHead>Status</TableHead>
               <TableHead className="w-[70px]">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-8">
+                <TableCell colSpan={4} className="text-center py-8">
                   Loading...
                 </TableCell>
               </TableRow>
             ) : plants.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
                   No plants found
                 </TableCell>
               </TableRow>
@@ -199,13 +188,6 @@ export function PlantsPage() {
                   <TableCell className="font-medium">{plant.name}</TableCell>
                   <TableCell>{plant.code}</TableCell>
                   <TableCell>{plant.city}</TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={plant.status === 'ACTIVE' ? 'default' : 'secondary'}
-                    >
-                      {plant.status}
-                    </Badge>
-                  </TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

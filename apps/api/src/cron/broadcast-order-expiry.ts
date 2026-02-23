@@ -2,6 +2,7 @@ import { and, eq, lt } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { broadcastOrders } from '@wmt/db';
 import { BroadcastOrderStatus } from '@wmt/shared';
+import { logger } from '../lib/logger';
 
 const EXPIRY_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes
 
@@ -53,18 +54,20 @@ async function processExpiredBroadcastOrders() {
       }
 
       if (allExpired.length > 0) {
-        console.log(
-          `[Cron] Rebroadcast ${allExpired.length} broadcast orders (${expiredOpen.length} unclaimed, ${expiredClaimed.length} unconfirmed)`,
-        );
+        logger.info('Rebroadcast expired broadcast orders', {
+          total: allExpired.length,
+          unclaimed: expiredOpen.length,
+          unconfirmed: expiredClaimed.length,
+        });
       }
     });
   } catch (err) {
-    console.error('[Cron] Broadcast order expiry error:', err);
+    logger.error('Broadcast order expiry error', { error: (err as Error).message });
   }
 }
 
 export function startBroadcastOrderExpiryCron() {
-  console.log('[Cron] Broadcast order expiry cron started (every 2 min)');
+  logger.info('Broadcast order expiry cron started', { intervalMs: EXPIRY_INTERVAL_MS });
   setInterval(processExpiredBroadcastOrders, EXPIRY_INTERVAL_MS);
   processExpiredBroadcastOrders();
 }

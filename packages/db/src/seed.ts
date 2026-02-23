@@ -18,12 +18,14 @@ import {
   vehicleTypes,
   consignmentPlans,
   consignmentPlanItems,
+  broadcastOrders,
 } from './schema';
 
 async function seed() {
   console.log('Seeding database...');
 
   // Clean existing data (order matters for FK constraints)
+  await db.delete(broadcastOrders);
   await db.delete(consignmentPlanItems);
   await db.delete(consignmentPlans);
   await db.delete(products);
@@ -45,12 +47,12 @@ async function seed() {
   console.log('Existing data cleared');
 
   // --- Organizations ---
-  const [ffi, maersk] = await db
+  const [ffi, maersk, distJktOrg] = await db
     .insert(organizations)
     .values([
       {
         name: 'Frisian Flag Indonesia',
-        type: 'shipper',
+        type: 'sender',
         code: 'FFI',
         isActive: true,
       },
@@ -58,6 +60,12 @@ async function seed() {
         name: 'PT Maersk Indonesia',
         type: 'transporter',
         code: 'MAERSK',
+        isActive: true,
+      },
+      {
+        name: 'PT Distribusi Jakarta Utama',
+        type: 'receiver',
+        code: 'DIST-JKT',
         isActive: true,
       },
     ])
@@ -68,40 +76,64 @@ async function seed() {
   // --- Users ---
   const passwordHash = await Bun.password.hash('password123');
 
-  const [adminUser, , vendorPlanner, driver1] = await db
+  const [adminUser, , , transporterManager, transporterDriver, , ] = await db
     .insert(users)
     .values([
       {
         email: 'admin@ffi.co.id',
         passwordHash,
         name: 'Admin FFI',
-        role: 'ffi_admin',
+        role: 'admin',
         organizationId: ffi.id,
         phone: '+6281234567890',
       },
       {
-        email: 'planner@ffi.co.id',
+        email: 'manager@ffi.co.id',
         passwordHash,
-        name: 'Planner FFI',
-        role: 'ffi_planner',
+        name: 'Manager FFI',
+        role: 'sender_manager',
         organizationId: ffi.id,
         phone: '+6281234567891',
       },
       {
-        email: 'planner@maersk.co.id',
+        email: 'assistant@ffi.co.id',
         passwordHash,
-        name: 'Vendor Planner Maersk',
-        role: 'vendor_planner',
+        name: 'Assistant FFI',
+        role: 'sender_assistant',
+        organizationId: ffi.id,
+        phone: '+6281234567896',
+      },
+      {
+        email: 'manager@maersk.co.id',
+        passwordHash,
+        name: 'Manager Maersk',
+        role: 'transporter_manager',
         organizationId: maersk.id,
         phone: '+6281234567892',
       },
       {
-        email: 'driver1@maersk.co.id',
+        email: 'transporterDriver@maersk.co.id',
         passwordHash,
         name: 'Budi Santoso',
-        role: 'driver',
+        role: 'transporter_driver',
         organizationId: maersk.id,
         phone: '+6281234567893',
+      },
+      {
+        email: 'warehouse@distjkt.co.id',
+        passwordHash,
+        name: 'Warehouse Manager Dist JKT',
+        role: 'receiver_manager',
+        organizationId: distJktOrg.id,
+        phone: '+6281234567894',
+      },
+      {
+        email: 'assistant@distjkt.co.id',
+        passwordHash,
+        name: 'Assistant Dist JKT',
+        role: 'receiver_assistant',
+        organizationId: distJktOrg.id,
+        phone: '+6281234567895',
       },
     ])
     .returning();
@@ -374,7 +406,7 @@ async function seed() {
   await db.insert(confirmations).values([
     {
       allocationId: alloc4.id,
-      confirmedBy: vendorPlanner.id,
+      confirmedBy: transporterManager.id,
       status: 'confirmed',
       vehicleId: vehicle1.id,
       vehiclePlate: 'B 1234 XYZ',
@@ -385,7 +417,7 @@ async function seed() {
     },
     {
       allocationId: alloc5.id,
-      confirmedBy: vendorPlanner.id,
+      confirmedBy: transporterManager.id,
       status: 'not_confirmed',
     },
   ]);
@@ -401,8 +433,8 @@ async function seed() {
         tripCode: `TRIP-${dateStr}001`,
         transporterOrgId: maersk.id,
         vehicleId: vehicle1.id,
-        driverId: driver1.id,
-        driverPhone: driver1.phone,
+        driverId: transporterDriver.id,
+        driverPhone: transporterDriver.phone,
         status: 'planned',
       },
     ])
@@ -426,9 +458,9 @@ async function seed() {
         deliveryOrderId: do4.id,
         currentStatus: 'entrance_mdc',
         entranceMdcAt: new Date(),
-        entranceMdcBy: driver1.id,
+        entranceMdcBy: transporterDriver.id,
         vehiclePlateVerified: 'B 1234 XYZ',
-        driverPhone: driver1.phone,
+        driverPhone: transporterDriver.phone,
         hasKtp: true,
         hasSim: true,
         hasStnk: true,
@@ -443,7 +475,7 @@ async function seed() {
       deliveryStatusId: ds1.id,
       fromStatus: 'planned',
       toStatus: 'entrance_mdc',
-      changedBy: driver1.id,
+      changedBy: transporterDriver.id,
       metadata: { vehiclePlate: 'B 1234 XYZ' },
     },
   ]);
@@ -461,7 +493,7 @@ async function seed() {
       vehiclePlate: 'B 1234 XYZ',
       documentKey: 'pod-documents/sample-pod.jpg',
       status: 'submitted',
-      submittedBy: driver1.id,
+      submittedBy: transporterDriver.id,
     },
   ]);
 
@@ -479,7 +511,7 @@ async function seed() {
       description: 'Driver waited overnight at Surabaya distribution center due to late unloading schedule',
       documentKeys: ['pod-documents/receipt-overnight.jpg'],
       status: 'pending',
-      submittedBy: vendorPlanner.id,
+      submittedBy: transporterManager.id,
     },
   ]);
 

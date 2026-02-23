@@ -18,6 +18,7 @@ import {
   paginatedResponse,
 } from '../services/pagination';
 import { createOrGroupTrip } from '../services/trip';
+import { logger } from '../lib/logger';
 
 export const confirmationRoutes = new Elysia({ prefix: '/confirmations' })
   .use(jwtPlugin)
@@ -187,7 +188,7 @@ export const confirmationRoutes = new Elysia({ prefix: '/confirmations' })
           });
         } catch (err: any) {
           // Trip creation failure shouldn't block confirmation
-          console.error('Trip creation failed:', err.message);
+          logger.error('Trip creation failed', { error: err.message });
         }
       }
 
