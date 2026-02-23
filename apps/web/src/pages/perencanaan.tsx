@@ -149,6 +149,41 @@ interface CalculateResponse {
   recommendations: OptimizationResult[];
 }
 
+interface VendorInfo {
+  orgId: string;
+  orgName: string;
+  avgDeliveryHours: number | null;
+  completedTrips: number;
+}
+
+interface DispatchSlotEntry {
+  id: string;
+  slotIndex: number;
+  vendorOrgId: string;
+  vendorOrgName: string;
+  priority: number;
+  status: string;
+  broadcastOrderId: string | null;
+  activatedAt: string | null;
+  expiresAt: string | null;
+  vehicleTypeName: string;
+  vehicleTypeCode: string;
+}
+
+interface DispatchSlot {
+  slotIndex: number;
+  vehicleTypeName: string;
+  vehicleTypeCode: string;
+  entries: DispatchSlotEntry[];
+}
+
+interface DispatchStatusResponse {
+  planId: string;
+  planCode: string;
+  planStatus: string;
+  slots: DispatchSlot[];
+}
+
 interface PaginatedResponse<T> {
   data: T[];
   total: number;
@@ -511,6 +546,10 @@ function KonsinyasiTab() {
   const [savedPlanId, setSavedPlanId] = useState<string | null>(null);
   const [broadcastDate, setBroadcastDate] = useState(new Date().toISOString().split('T')[0]);
   const [showBroadcastSuccess, setShowBroadcastSuccess] = useState(false);
+  const [showVendorSelection, setShowVendorSelection] = useState(false);
+  const [vendorPriorities, setVendorPriorities] = useState<Record<number, string[]>>({});
+  const [showDispatchStatus, setShowDispatchStatus] = useState(false);
+  const [dispatchDate, setDispatchDate] = useState(new Date().toISOString().split('T')[0]);
 
   // Queries
   const { data: productsData } = useQuery({
@@ -529,6 +568,19 @@ function KonsinyasiTab() {
   const { data: distributorsData } = useQuery({
     queryKey: ['distributors-list'],
     queryFn: () => api.get<PaginatedResponse<Distributor>>('/distributors?limit=100'),
+  });
+
+  const { data: vendorsData } = useQuery({
+    queryKey: ['consignment-vendors'],
+    queryFn: () => api.get<VendorInfo[]>('/consignment/vendors'),
+    enabled: showVendorSelection,
+  });
+
+  const { data: dispatchStatus, refetch: refetchDispatchStatus } = useQuery({
+    queryKey: ['dispatch-status', savedPlanId],
+    queryFn: () => api.get<DispatchStatusResponse>(`/consignment/plans/${savedPlanId}/dispatch-status`),
+    enabled: showDispatchStatus && !!savedPlanId,
+    refetchInterval: 30000,
   });
 
   // Mutations
@@ -582,9 +634,35 @@ function KonsinyasiTab() {
     },
   });
 
+  const dispatchMutation = useMutation({
+    mutationFn: (data: {
+      planId: string;
+      deliveryDate: string;
+      vendorPriorities: Array<{ slotIndex: number; vendors: string[] }>;
+    }) =>
+      api.post(`/consignment/plans/${data.planId}/dispatch`, {
+        deliveryDate: data.deliveryDate,
+        vendorPriorities: data.vendorPriorities,
+      }),
+    onSuccess: () => {
+      setShowVendorSelection(false);
+      setShowDispatchStatus(true);
+      queryClient.invalidateQueries({ queryKey: ['consignment-plans'] });
+    },
+  });
+
+  const escalateMutation = useMutation({
+    mutationFn: (data: { planId: string; slotIndex: number }) =>
+      api.post(`/consignment/plans/${data.planId}/slots/${data.slotIndex}/escalate`, {}),
+    onSuccess: () => {
+      refetchDispatchStatus();
+    },
+  });
+
   const products = productsData?.data || [];
   const plants = plantsData?.data || [];
   const distributors = distributorsData?.data || [];
+  const vendors = vendorsData || [];
 
   // Derived values
   const selectedItems = Object.entries(quantities)
@@ -633,6 +711,82 @@ function KonsinyasiTab() {
       currency: 'IDR',
       minimumFractionDigits: 0,
     }).format(amount);
+
+  const getSlots = () => {
+    if (!recommendations || selectedRecIndex === null) return [];
+    const rec = recommendations.recommendations[selectedRecIndex];
+    const result: Array<{ slotIndex: number; vehicleTypeName: string; vehicleTypeCode: string }> = [];
+    let idx = 0;
+    for (const v of rec.vehicles) {
+      for (let i = 0; i < v.quantity; i++) {
+        result.push({ slotIndex: idx, vehicleTypeName: v.vehicleTypeName, vehicleTypeCode: v.vehicleTypeCode });
+        idx++;
+      }
+    }
+    return result;
+  };
+
+  const handleMoveVendor = (slotIndex: number, fromIndex: number, direction: 'up' | 'down') => {
+    setVendorPriorities((prev) => {
+      const list = [...(prev[slotIndex] || [])];
+      const toIndex = direction === 'up' ? fromIndex - 1 : fromIndex + 1;
+      if (toIndex < 0 || toIndex >= list.length) return prev;
+      [list[fromIndex], list[toIndex]] = [list[toIndex], list[fromIndex]];
+      return { ...prev, [slotIndex]: list };
+    });
+  };
+
+  const handleToggleVendor = (slotIndex: number, vendorOrgId: string) => {
+    setVendorPriorities((prev) => {
+      const list = prev[slotIndex] || [];
+      if (list.includes(vendorOrgId)) {
+        return { ...prev, [slotIndex]: list.filter((id) => id !== vendorOrgId) };
+      } else {
+        return { ...prev, [slotIndex]: [...list, vendorOrgId] };
+      }
+    });
+  };
+
+  const initVendorPriorities = () => {
+    const slots = getSlots();
+    const defaultOrder = [...vendors]
+      .sort((a, b) => {
+        if (a.avgDeliveryHours === null && b.avgDeliveryHours === null) return 0;
+        if (a.avgDeliveryHours === null) return 1;
+        if (b.avgDeliveryHours === null) return -1;
+        return a.avgDeliveryHours - b.avgDeliveryHours;
+      })
+      .map((v) => v.orgId);
+    const priorities: Record<number, string[]> = {};
+    for (const slot of slots) {
+      priorities[slot.slotIndex] = [...defaultOrder];
+    }
+    setVendorPriorities(priorities);
+    setShowVendorSelection(true);
+  };
+
+  const handleDispatch = () => {
+    if (!savedPlanId) return;
+    const priorities = Object.entries(vendorPriorities)
+      .filter(([, vList]) => vList.length > 0)
+      .map(([slotIndex, vendorList]) => ({
+        slotIndex: Number(slotIndex),
+        vendors: vendorList,
+      }));
+    dispatchMutation.mutate({
+      planId: savedPlanId,
+      deliveryDate: dispatchDate,
+      vendorPriorities: priorities,
+    });
+  };
+
+  const getTimeRemaining = (expiresAt: string | null) => {
+    if (!expiresAt) return '';
+    const remaining = new Date(expiresAt).getTime() - Date.now();
+    if (remaining <= 0) return 'Expired';
+    const minutes = Math.floor(remaining / 60000);
+    return `${minutes} min`;
+  };
 
   const categoryOptions = [
     { value: '', label: 'All Categories' },
@@ -891,49 +1045,218 @@ function KonsinyasiTab() {
               </div>
             )}
 
-            {confirmMutation.isSuccess && !showBroadcastSuccess && (
+            {/* Vendor Selection UI (after confirm) */}
+            {confirmMutation.isSuccess && !showVendorSelection && !showDispatchStatus && !showBroadcastSuccess && (
               <Card className="border-green-200 bg-green-50">
                 <CardContent className="pt-4 space-y-3">
                   <div className="text-sm text-green-800 font-medium">
                     Delivery order created successfully!
                   </div>
-                  <div className="border-t border-green-200 pt-3 space-y-3">
-                    <h4 className="text-sm font-semibold">Broadcast to Vendors</h4>
-                    <p className="text-xs text-muted-foreground">
-                      Send this order to all vendors. Each vehicle slot will be broadcast separately.
-                    </p>
-                    {recommendations && selectedRecIndex !== null && (
-                      <div className="text-sm">
-                        <span className="text-muted-foreground">Vehicle slots: </span>
-                        <span className="font-medium">
-                          {recommendations.recommendations[selectedRecIndex].vehicles
-                            .map((v) => `${v.quantity}x ${v.vehicleTypeName}`)
-                            .join(' + ')}
-                        </span>
+                  <Button
+                    onClick={initVendorPriorities}
+                    className="w-full bg-blue-600 hover:bg-blue-700"
+                  >
+                    <Radio className="mr-2 h-4 w-4" />
+                    Select Vendors & Dispatch
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Vendor Priority Selection */}
+            {showVendorSelection && (
+              <Card>
+                <CardContent className="pt-4 space-y-4">
+                  <h3 className="text-sm font-semibold">Dispatch to Vendors</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Set vendor priority for each vehicle slot. The order will go to the
+                    first vendor; if they don't confirm within 1 hour, it auto-escalates to
+                    the next.
+                  </p>
+
+                  {getSlots().map((slot) => (
+                    <div key={slot.slotIndex} className="border rounded-md p-3 space-y-2">
+                      <div className="text-sm font-medium">
+                        Slot {slot.slotIndex + 1}: {slot.vehicleTypeName}
                       </div>
-                    )}
-                    <div>
-                      <Label className="text-sm">Delivery Date</Label>
-                      <Input
-                        type="date"
-                        value={broadcastDate}
-                        onChange={(e) => setBroadcastDate(e.target.value)}
-                        className="w-48 mt-1"
-                      />
+                      <div className="space-y-1">
+                        {(vendorPriorities[slot.slotIndex] || []).map((vendorId, idx) => {
+                          const vendor = vendors.find((v) => v.orgId === vendorId);
+                          if (!vendor) return null;
+                          return (
+                            <div
+                              key={vendorId}
+                              className="flex items-center justify-between bg-gray-50 rounded px-2 py-1.5 text-sm"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-muted-foreground w-5">
+                                  {idx + 1}
+                                </span>
+                                <span>{vendor.orgName}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-muted-foreground">
+                                  {vendor.avgDeliveryHours
+                                    ? `${vendor.avgDeliveryHours}h avg`
+                                    : 'No data'}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  ({vendor.completedTrips} trips)
+                                </span>
+                                <div className="flex gap-0.5">
+                                  <button
+                                    onClick={() => handleMoveVendor(slot.slotIndex, idx, 'up')}
+                                    disabled={idx === 0}
+                                    className="text-xs px-1 py-0.5 rounded hover:bg-gray-200 disabled:opacity-30"
+                                  >
+                                    ▲
+                                  </button>
+                                  <button
+                                    onClick={() => handleMoveVendor(slot.slotIndex, idx, 'down')}
+                                    disabled={idx === (vendorPriorities[slot.slotIndex]?.length || 0) - 1}
+                                    className="text-xs px-1 py-0.5 rounded hover:bg-gray-200 disabled:opacity-30"
+                                  >
+                                    ▼
+                                  </button>
+                                  <button
+                                    onClick={() => handleToggleVendor(slot.slotIndex, vendorId)}
+                                    className="text-xs px-1 py-0.5 rounded hover:bg-red-100 text-red-500"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {/* Add vendor dropdown for unselected vendors */}
+                      {vendors.filter((v) => !(vendorPriorities[slot.slotIndex] || []).includes(v.orgId)).length > 0 && (
+                        <Select
+                          value=""
+                          onValueChange={(val) => handleToggleVendor(slot.slotIndex, val)}
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue placeholder="+ Add vendor" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {vendors
+                              .filter((v) => !(vendorPriorities[slot.slotIndex] || []).includes(v.orgId))
+                              .map((v) => (
+                                <SelectItem key={v.orgId} value={v.orgId}>
+                                  {v.orgName} ({v.avgDeliveryHours ? `${v.avgDeliveryHours}h` : 'No data'})
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      )}
                     </div>
-                    <Button
-                      onClick={() => {
-                        if (savedPlanId) {
-                          broadcastMutation.mutate({ planId: savedPlanId, deliveryDate: broadcastDate });
-                        }
-                      }}
-                      disabled={broadcastMutation.isPending || !savedPlanId}
-                      className="w-full bg-blue-600 hover:bg-blue-700"
-                    >
-                      <Radio className="mr-2 h-4 w-4" />
-                      {broadcastMutation.isPending ? 'Broadcasting...' : 'Broadcast to Vendors'}
-                    </Button>
+                  ))}
+
+                  <div>
+                    <Label className="text-sm">Delivery Date</Label>
+                    <Input
+                      type="date"
+                      value={dispatchDate}
+                      onChange={(e) => setDispatchDate(e.target.value)}
+                      className="w-48 mt-1"
+                    />
                   </div>
+
+                  <Button
+                    onClick={handleDispatch}
+                    disabled={
+                      dispatchMutation.isPending ||
+                      Object.values(vendorPriorities).some((list) => list.length === 0)
+                    }
+                    className="w-full bg-blue-600 hover:bg-blue-700"
+                  >
+                    {dispatchMutation.isPending ? 'Dispatching...' : 'Confirm & Start Dispatch'}
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Dispatch Status View */}
+            {showDispatchStatus && dispatchStatus && (
+              <Card>
+                <CardContent className="pt-4 space-y-4">
+                  <h3 className="text-sm font-semibold">Dispatch Status</h3>
+                  {dispatchStatus.slots.map((slot) => {
+                    const confirmedEntry = slot.entries.find((e) => e.status === 'confirmed');
+                    return (
+                      <div key={slot.slotIndex} className="border rounded-md p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">
+                            Slot {slot.slotIndex + 1}: {slot.vehicleTypeName}
+                          </span>
+                          {confirmedEntry && (
+                            <Badge className="bg-green-100 text-green-800 text-xs">
+                              Confirmed
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          {slot.entries.map((entry) => (
+                            <div
+                              key={entry.id}
+                              className={`flex items-center justify-between rounded px-2 py-1.5 text-sm ${
+                                entry.status === 'active'
+                                  ? 'bg-blue-50 border border-blue-200'
+                                  : entry.status === 'confirmed'
+                                    ? 'bg-green-50 border border-green-200'
+                                    : entry.status === 'expired' || entry.status === 'skipped'
+                                      ? 'bg-gray-50 line-through text-muted-foreground'
+                                      : 'bg-gray-50'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold w-5">{entry.priority}</span>
+                                <span>{entry.vendorOrgName}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {entry.status === 'active' && (
+                                  <>
+                                    <span className="text-xs text-blue-600">
+                                      {getTimeRemaining(entry.expiresAt)}
+                                    </span>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-6 text-xs px-2"
+                                      onClick={() => {
+                                        if (savedPlanId) {
+                                          escalateMutation.mutate({
+                                            planId: savedPlanId,
+                                            slotIndex: slot.slotIndex,
+                                          });
+                                        }
+                                      }}
+                                      disabled={escalateMutation.isPending}
+                                    >
+                                      Skip
+                                    </Button>
+                                  </>
+                                )}
+                                {entry.status === 'confirmed' && (
+                                  <span className="text-xs text-green-600">Confirmed</span>
+                                )}
+                                {entry.status === 'pending' && (
+                                  <span className="text-xs text-muted-foreground">Pending</span>
+                                )}
+                                {entry.status === 'expired' && (
+                                  <span className="text-xs text-muted-foreground">Expired</span>
+                                )}
+                                {entry.status === 'skipped' && (
+                                  <span className="text-xs text-muted-foreground">Skipped</span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </CardContent>
               </Card>
             )}

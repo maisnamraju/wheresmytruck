@@ -19,6 +19,7 @@ import {
   consignmentPlans,
   consignmentPlanItems,
   broadcastOrders,
+  broadcastQueues,
   distributorReceivers,
   deliveryReceipts,
 } from './schema';
@@ -29,6 +30,7 @@ async function seed() {
   // Clean existing data (order matters for FK constraints)
   await db.delete(deliveryReceipts);
   await db.delete(distributorReceivers);
+  await db.delete(broadcastQueues);
   await db.delete(broadcastOrders);
   await db.delete(consignmentPlanItems);
   await db.delete(consignmentPlans);
@@ -51,7 +53,7 @@ async function seed() {
   console.log('Existing data cleared');
 
   // --- Organizations ---
-  const [ffi, maersk, distJktOrg] = await db
+  const [ffi, maersk, distJktOrg, jclOrg, abiOrg] = await db
     .insert(organizations)
     .values([
       {
@@ -70,6 +72,18 @@ async function seed() {
         name: 'PT Distribusi Jakarta Utama',
         type: 'receiver',
         code: 'DIST-JKT',
+        isActive: true,
+      },
+      {
+        name: 'PT Jalur Cepat Logistik',
+        type: 'transporter',
+        code: 'JCL',
+        isActive: true,
+      },
+      {
+        name: 'PT Angkutan Baru Indonesia',
+        type: 'transporter',
+        code: 'ABI',
         isActive: true,
       },
     ])
@@ -143,6 +157,31 @@ async function seed() {
     .returning();
 
   console.log('Users seeded');
+
+  // Users for additional transporters
+  const [jclManager] = await db
+    .insert(users)
+    .values([
+      {
+        email: 'manager@jcl.co.id',
+        passwordHash,
+        name: 'Manager JCL',
+        role: 'transporter_manager',
+        organizationId: jclOrg.id,
+        phone: '+6281234567897',
+      },
+      {
+        email: 'manager@abi.co.id',
+        passwordHash,
+        name: 'Manager ABI',
+        role: 'transporter_manager',
+        organizationId: abiOrg.id,
+        phone: '+6281234567898',
+      },
+    ])
+    .returning();
+
+  console.log('Additional transporter users seeded');
 
   // --- Vehicles ---
   const [vehicle1, vehicle2] = await db
@@ -509,6 +548,59 @@ async function seed() {
   ]);
 
   console.log('POD Documents seeded');
+
+  // --- Historical trips for vendor avg delivery time calculation ---
+  console.log('Seeding historical trip data for vendor delivery times...');
+
+  async function seedCompletedTrip(
+    orgId: string,
+    driverId: string,
+    doId: string,
+    entranceTime: Date,
+    completedTime: Date,
+    index: number,
+  ) {
+    const code = `TRIP-HIST${String(index).padStart(4, '0')}`;
+    const [trip] = await db
+      .insert(trips)
+      .values({
+        tripCode: code,
+        transporterOrgId: orgId,
+        driverId,
+        status: 'completed',
+      })
+      .returning();
+
+    await db.insert(tripOrders).values({ tripId: trip.id, deliveryOrderId: doId });
+
+    await db.insert(deliveryStatuses).values({
+      tripId: trip.id,
+      deliveryOrderId: doId,
+      currentStatus: 'completed',
+      entranceMdcAt: entranceTime,
+      entranceMdcBy: driverId,
+      completedAt: completedTime,
+    });
+
+    return trip;
+  }
+
+  // Maersk: 10 completed trips, avg ~20 hours
+  for (let i = 0; i < 10; i++) {
+    const entrance = new Date(Date.now() - (30 - i) * 86400000);
+    const completed = new Date(entrance.getTime() + (18 + Math.random() * 4) * 3600000);
+    await seedCompletedTrip(maersk.id, transporterDriver.id, do1.id, entrance, completed, i + 1);
+  }
+
+  // JCL: 15 completed trips, avg ~16 hours (fast)
+  for (let i = 0; i < 15; i++) {
+    const entrance = new Date(Date.now() - (30 - i) * 86400000);
+    const completed = new Date(entrance.getTime() + (14 + Math.random() * 4) * 3600000);
+    await seedCompletedTrip(jclOrg.id, jclManager.id, do2.id, entrance, completed, 100 + i);
+  }
+
+  // ABI: 0 completed trips (new vendor, no data)
+  console.log('  Historical trips seeded (Maersk: 10, JCL: 15, ABI: 0)');
 
   // --- Cost Claims ---
   await db.insert(costClaims).values([

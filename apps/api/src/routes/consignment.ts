@@ -33,7 +33,8 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
         ORDER BY avg_delivery_hours ASC NULLS LAST
       `);
 
-      return result.rows.map((row: any) => ({
+      const rows = Array.isArray(result) ? result : (result as any).rows ?? [];
+      return rows.map((row: any) => ({
         orgId: row.org_id,
         orgName: row.org_name,
         avgDeliveryHours: row.avg_delivery_hours ? Number(row.avg_delivery_hours) : null,
