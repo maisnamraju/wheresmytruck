@@ -9,11 +9,13 @@ export const loginSchema = z.object({
 export const registerSchema = loginSchema.extend({
   name: z.string().min(1),
   role: z.enum([
-    UserRole.FFI_ADMIN,
-    UserRole.FFI_PLANNER,
-    UserRole.VENDOR_PLANNER,
-    UserRole.DRIVER,
-    UserRole.KRANI,
+    UserRole.ADMIN,
+    UserRole.SENDER_MANAGER,
+    UserRole.SENDER_ASSISTANT,
+    UserRole.TRANSPORTER_MANAGER,
+    UserRole.TRANSPORTER_DRIVER,
+    UserRole.RECEIVER_MANAGER,
+    UserRole.RECEIVER_ASSISTANT,
   ]),
   organizationId: z.string().uuid().optional(),
   phone: z.string().optional(),
