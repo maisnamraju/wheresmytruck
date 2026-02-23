@@ -141,6 +141,13 @@ export const BroadcastQueueStatus = {
 } as const;
 export type BroadcastQueueStatus = (typeof BroadcastQueueStatus)[keyof typeof BroadcastQueueStatus];
 
+export const ReceiptStatus = {
+  ACCEPTED: 'accepted',
+  PARTIAL: 'partial',
+  REJECTED: 'rejected',
+} as const;
+export type ReceiptStatus = (typeof ReceiptStatus)[keyof typeof ReceiptStatus];
+
 export const LOADING_EFFICIENCY_FACTOR = 0.85;
 
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {

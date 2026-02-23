@@ -15,3 +15,5 @@ export { vehicleTypes } from './vehicle-types';
 export { consignmentPlans, consignmentPlanItems } from './consignment-plans';
 export { locationLogs } from './location-logs';
 export { broadcastOrders } from './broadcast-orders';
+export { distributorReceivers } from './distributor-receivers';
+export { deliveryReceipts } from './delivery-receipts';
