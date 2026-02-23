@@ -640,16 +640,18 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
   )
 
   // ────────────────────────────────────────────
-  // POST /:doId/receive — Record receiving condition
+  // POST /:tripId/receive — Record receiving condition
   // ────────────────────────────────────────────
   .post(
-    '/:doId/receive',
+    '/:tripId/receive',
     async ({ params, body, user, set }) => {
       // Verify user is receiver role
       if (!RECEIVER_ROLES.includes(user.role as UserRole)) {
         set.status = 403;
         return { error: 'Only receiver roles can record receiving' };
       }
+
+      const doId = body.deliveryOrderId;
 
       // Verify the DO exists
       const doRecord = await db
@@ -658,7 +660,7 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
           distributorId: deliveryOrders.distributorId,
         })
         .from(deliveryOrders)
-        .where(eq(deliveryOrders.id, params.doId))
+        .where(eq(deliveryOrders.id, doId))
         .limit(1);
 
       if (doRecord.length === 0) {
@@ -686,8 +688,8 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
         .select({ id: deliveryReceipts.id })
         .from(deliveryReceipts)
         .where(and(
-          eq(deliveryReceipts.deliveryOrderId, params.doId),
-          eq(deliveryReceipts.tripId, body.tripId),
+          eq(deliveryReceipts.deliveryOrderId, doId),
+          eq(deliveryReceipts.tripId, params.tripId),
         ))
         .limit(1);
 
@@ -700,8 +702,8 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
       const [receipt] = await db
         .insert(deliveryReceipts)
         .values({
-          deliveryOrderId: params.doId,
-          tripId: body.tripId,
+          deliveryOrderId: doId,
+          tripId: params.tripId,
           receivedBy: user.id,
           status: body.status,
           receivedQuantity: body.receivedQuantity || null,
@@ -717,8 +719,8 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
         .select()
         .from(deliveryStatuses)
         .where(and(
-          eq(deliveryStatuses.tripId, body.tripId),
-          eq(deliveryStatuses.deliveryOrderId, params.doId),
+          eq(deliveryStatuses.tripId, params.tripId),
+          eq(deliveryStatuses.deliveryOrderId, doId),
         ))
         .limit(1);
 
@@ -755,9 +757,9 @@ export const deliveryStatusRoutes = new Elysia({ prefix: '/delivery-status' })
     },
     {
       auth: true,
-      params: t.Object({ doId: t.String() }),
+      params: t.Object({ tripId: t.String() }),
       body: t.Object({
-        tripId: t.String(),
+        deliveryOrderId: t.String(),
         status: t.Union([t.Literal('accepted'), t.Literal('partial'), t.Literal('rejected')]),
         receivedQuantity: t.Optional(t.String()),
         damagedQuantity: t.Optional(t.String()),

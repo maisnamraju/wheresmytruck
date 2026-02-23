@@ -919,8 +919,8 @@ export default function DeliveryStatusPage() {
       tripId: string;
       body: ReceiveFormValues;
     }) =>
-      api.post(`/delivery-status/${doId}/receive`, {
-        tripId,
+      api.post(`/delivery-status/${tripId}/receive`, {
+        deliveryOrderId: doId,
         status: body.status,
         receivedQuantity: body.receivedQuantity || undefined,
         damagedQuantity: body.damagedQuantity || undefined,
