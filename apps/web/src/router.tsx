@@ -26,6 +26,7 @@ import { PengirimanPage } from '@/pages/pengiriman';
 import { PerencanaanPage } from '@/pages/perencanaan';
 import { OperasionalPage } from '@/pages/operasional';
 import { BroadcastOrdersPage } from '@/pages/broadcast-orders';
+import { TeamPage } from '@/pages/team';
 import { useAuthStore } from '@/stores/auth';
 
 // Root route
@@ -317,6 +318,18 @@ const operasionalRoute = createRoute({
   },
 });
 
+const teamRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: '/team',
+  component: TeamPage,
+  beforeLoad: () => {
+    const { user } = useAuthStore.getState();
+    if (!user || !hasAccess(user.role, '/team')) {
+      throw redirect({ to: '/forbidden' });
+    }
+  },
+});
+
 // Build the route tree
 const routeTree = rootRoute.addChildren([
   indexRoute,
@@ -342,6 +355,7 @@ const routeTree = rootRoute.addChildren([
     perencanaanRoute,
     broadcastOrdersRoute,
     operasionalRoute,
+    teamRoute,
   ]),
 ]);
 

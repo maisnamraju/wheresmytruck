@@ -9,6 +9,7 @@ import {
   Database,
   Building2,
   Users,
+  Users2,
   CarFront,
   Store,
   Factory,
@@ -89,6 +90,7 @@ const navigation: NavItem[] = [
       { label: 'Vehicle Types', href: '/master/vehicle-types', icon: Truck },
     ],
   },
+  { label: 'Kelola Tim', icon: Users2, href: '/team' },
 ];
 
 // Mobile bottom nav items — key pages for field operations
