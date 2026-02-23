@@ -1,8 +1,8 @@
 import { Elysia, t } from 'elysia';
 import { eq, count, and, inArray, sql } from 'drizzle-orm';
 import { db } from '@wmt/db';
-import { products, vehicleTypes, consignmentPlans, consignmentPlanItems, deliveryOrders, broadcastOrders, organizations, trips, deliveryStatuses } from '@wmt/db';
-import { BroadcastOrderStatus, ConsignmentPlanStatus, SENDER_ROLES } from '@wmt/shared';
+import { products, vehicleTypes, consignmentPlans, consignmentPlanItems, deliveryOrders, broadcastOrders, organizations, trips, deliveryStatuses, broadcastQueues } from '@wmt/db';
+import { BroadcastOrderStatus, BroadcastQueueStatus, ConsignmentPlanStatus, SENDER_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -470,6 +470,187 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
       params: t.Object({ id: t.String() }),
       body: t.Object({
         deliveryDate: t.String(),
+      }),
+    }
+  )
+
+  .post(
+    '/plans/:id/dispatch',
+    async ({ params, body, set, user }) => {
+      const plan = await db.query.consignmentPlans.findFirst({
+        where: eq(consignmentPlans.id, params.id),
+      });
+      if (!plan) {
+        set.status = 404;
+        return { error: 'Consignment plan not found' };
+      }
+      if (plan.status !== ConsignmentPlanStatus.ORDERED) {
+        set.status = 400;
+        return { error: 'Only ordered plans can be dispatched' };
+      }
+
+      const optimizationResult = plan.optimizationResult as {
+        vehicles: Array<{
+          vehicleTypeId: string;
+          vehicleTypeCode: string;
+          vehicleTypeName: string;
+          quantity: number;
+          costPerTrip: number;
+        }>;
+        vehicleCount: number;
+      };
+
+      // Build flat slot list from optimization result
+      const slots: Array<{ slotIndex: number; vehicleTypeId: string; vehicleTypeCode: string; vehicleTypeName: string }> = [];
+      let slotIdx = 0;
+      for (const vehicle of optimizationResult.vehicles) {
+        for (let i = 0; i < vehicle.quantity; i++) {
+          slots.push({
+            slotIndex: slotIdx,
+            vehicleTypeId: vehicle.vehicleTypeId,
+            vehicleTypeCode: vehicle.vehicleTypeCode,
+            vehicleTypeName: vehicle.vehicleTypeName,
+          });
+          slotIdx++;
+        }
+      }
+
+      // Validate vendorPriorities covers all slots
+      const providedSlots = new Set(body.vendorPriorities.map((vp: any) => vp.slotIndex));
+      for (const slot of slots) {
+        if (!providedSlots.has(slot.slotIndex)) {
+          set.status = 400;
+          return { error: `Missing vendor priorities for slot ${slot.slotIndex}` };
+        }
+      }
+
+      // Find the delivery order for this plan
+      const planDOs = await db
+        .select()
+        .from(deliveryOrders)
+        .where(
+          and(
+            sql`${deliveryOrders.doNumber} like 'DO-CSG-%'`,
+            eq(deliveryOrders.plantId, plan.plantId),
+            eq(deliveryOrders.distributorId, plan.distributorId),
+          ),
+        )
+        .orderBy(getSortOrder(deliveryOrders.createdAt, 'desc'))
+        .limit(1);
+
+      if (planDOs.length === 0) {
+        set.status = 400;
+        return { error: 'No delivery order found for this plan' };
+      }
+      const deliveryOrder = planDOs[0];
+
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 60 * 60 * 1000); // 1 hour
+      const today = now.toISOString().slice(0, 10).replace(/-/g, '');
+
+      // Get broadcast code sequence
+      const brdCountResult = await db
+        .select({ count: count() })
+        .from(broadcastOrders)
+        .where(sql`${broadcastOrders.broadcastCode} like ${'BRD-' + today + '%'}`);
+      let seqNum = brdCountResult[0].count;
+
+      const totalWeightKg = Number(plan.totalWeightKg);
+      const totalVolumeCbm = Number(plan.totalVolumeCbm);
+      const { vehicleCount } = optimizationResult;
+      const slotWeight = totalWeightKg / vehicleCount;
+      const slotVolume = totalVolumeCbm / vehicleCount;
+
+      const createdQueues: any[] = [];
+      const createdBroadcasts: any[] = [];
+
+      for (const vp of body.vendorPriorities) {
+        const slot = slots.find((s) => s.slotIndex === vp.slotIndex);
+        if (!slot) continue;
+
+        for (let priority = 0; priority < vp.vendors.length; priority++) {
+          const vendorOrgId = vp.vendors[priority];
+          const isFirst = priority === 0;
+
+          // Create queue entry
+          const [queueEntry] = await db
+            .insert(broadcastQueues)
+            .values({
+              consignmentPlanId: plan.id,
+              slotIndex: vp.slotIndex,
+              vehicleTypeId: slot.vehicleTypeId,
+              vendorOrgId,
+              priority: priority + 1,
+              status: isFirst ? BroadcastQueueStatus.ACTIVE : BroadcastQueueStatus.PENDING,
+              activatedAt: isFirst ? now : null,
+              expiresAt: isFirst ? expiresAt : null,
+            })
+            .returning();
+
+          if (isFirst) {
+            // Create broadcast order for first-priority vendor
+            seqNum++;
+            const broadcastCode = `BRD-${today}-${String(seqNum).padStart(3, '0')}`;
+
+            const [broadcast] = await db
+              .insert(broadcastOrders)
+              .values({
+                broadcastCode,
+                consignmentPlanId: plan.id,
+                deliveryOrderId: deliveryOrder.id,
+                vehicleTypeId: slot.vehicleTypeId,
+                vehicleTypeCode: slot.vehicleTypeCode,
+                vehicleTypeName: slot.vehicleTypeName,
+                plantId: plan.plantId,
+                distributorId: plan.distributorId,
+                category: plan.category,
+                weightKg: slotWeight.toFixed(4),
+                volumeCbm: slotVolume.toFixed(6),
+                deliveryDate: body.deliveryDate,
+                status: BroadcastOrderStatus.OPEN,
+                round: 1,
+                expiresAt,
+                createdBy: user.id,
+                slotIndex: vp.slotIndex,
+                broadcastQueueId: queueEntry.id,
+              })
+              .returning();
+
+            // Link broadcast order back to queue entry
+            await db
+              .update(broadcastQueues)
+              .set({ broadcastOrderId: broadcast.id })
+              .where(eq(broadcastQueues.id, queueEntry.id));
+
+            createdBroadcasts.push(broadcast);
+          }
+
+          createdQueues.push(queueEntry);
+        }
+      }
+
+      // Update plan status to broadcasting
+      await db
+        .update(consignmentPlans)
+        .set({ status: ConsignmentPlanStatus.BROADCASTING, updatedAt: now })
+        .where(eq(consignmentPlans.id, params.id));
+
+      set.status = 201;
+      return {
+        queues: createdQueues,
+        broadcastOrders: createdBroadcasts,
+        totalSlots: slots.length,
+      };
+    },
+    {
+      role: [...SENDER_ROLES],
+      params: t.Object({ id: t.String() }),
+      body: t.Object({
+        deliveryDate: t.String(),
+        vendorPriorities: t.Array(t.Object({
+          slotIndex: t.Number(),
+          vendors: t.Array(t.String()),
+        })),
       }),
     }
   );
