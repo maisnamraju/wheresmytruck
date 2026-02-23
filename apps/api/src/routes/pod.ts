@@ -26,7 +26,7 @@ export const podRoutes = new Elysia({ prefix: '/pod' })
 
       const conditions: any[] = [];
 
-      // Vendor scoping: vendor_planner, driver, krani see only their org's PODs
+      // Org scoping: org-scoped roles see only their org's PODs
       if (
         ORG_SCOPED_ROLES.includes(user.role as UserRole) &&
         user.organizationId

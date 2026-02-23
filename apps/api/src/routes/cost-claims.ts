@@ -25,7 +25,7 @@ export const costClaimRoutes = new Elysia({ prefix: '/cost-claims' })
 
       const conditions: any[] = [];
 
-      // Vendor scoping: vendor_planner, driver, krani see only their org's claims
+      // Org scoping: org-scoped roles see only their org's claims
       if (
         ORG_SCOPED_ROLES.includes(user.role as UserRole) &&
         user.organizationId

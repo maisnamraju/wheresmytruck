@@ -258,7 +258,7 @@ describe('Organizations', () => {
       headers: authHeaders(transporterManagerToken),
       body: JSON.stringify({
         name: 'Forbidden Org',
-        type: 'shipper',
+        type: 'sender',
       }),
     });
     expect(res.status).toBe(403);
@@ -270,7 +270,7 @@ describe('Organizations', () => {
       headers: authHeaders(transporterDriverToken),
       body: JSON.stringify({
         name: 'Forbidden Org',
-        type: 'shipper',
+        type: 'sender',
       }),
     });
     expect(res.status).toBe(403);
@@ -282,7 +282,7 @@ describe('Organizations', () => {
       headers: authHeaders(senderManagerToken),
       body: JSON.stringify({
         name: 'Forbidden Org',
-        type: 'shipper',
+        type: 'sender',
       }),
     });
     expect(res.status).toBe(403);

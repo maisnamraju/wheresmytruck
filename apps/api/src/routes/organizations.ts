@@ -97,7 +97,7 @@ export const organizationRoutes = new Elysia({ prefix: '/organizations' })
       role: [UserRole.ADMIN],
       body: t.Object({
         name: t.String({ minLength: 1 }),
-        type: t.Union([t.Literal('shipper'), t.Literal('transporter')]),
+        type: t.Union([t.Literal('sender'), t.Literal('transporter'), t.Literal('receiver')]),
         code: t.Optional(t.String()),
       }),
     }
@@ -129,7 +129,7 @@ export const organizationRoutes = new Elysia({ prefix: '/organizations' })
       params: t.Object({ id: t.String() }),
       body: t.Object({
         name: t.Optional(t.String({ minLength: 1 })),
-        type: t.Optional(t.Union([t.Literal('shipper'), t.Literal('transporter')])),
+        type: t.Optional(t.Union([t.Literal('sender'), t.Literal('transporter'), t.Literal('receiver')])),
         code: t.Optional(t.String()),
         isActive: t.Optional(t.Boolean()),
       }),

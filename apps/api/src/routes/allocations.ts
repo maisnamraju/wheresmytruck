@@ -35,7 +35,7 @@ export const allocationRoutes = new Elysia({ prefix: '/allocations' })
         conditions.push(eq(allocations.status, query.status));
       }
 
-      // Vendor filter: vendor_planner can only see their own org's allocations
+      // Org filter: transporter_manager can only see their own org's allocations
       if (user.role === UserRole.TRANSPORTER_MANAGER && user.organizationId) {
         conditions.push(eq(allocations.transporterOrgId, user.organizationId));
       } else if (query.transporterOrgId) {

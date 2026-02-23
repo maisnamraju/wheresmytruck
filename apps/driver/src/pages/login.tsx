@@ -37,7 +37,7 @@ export function LoginPage() {
     try {
       await login(data.email, data.password);
       const user = useAuthStore.getState().user;
-      if (user?.role !== 'driver') {
+      if (user?.role !== 'transporter_driver') {
         setError('Aplikasi ini hanya untuk driver');
         logout();
         return;

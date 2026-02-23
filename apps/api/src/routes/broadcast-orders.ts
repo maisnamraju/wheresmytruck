@@ -58,7 +58,7 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
           conditions.push(visibilityCondition);
         }
       } else if (query.status) {
-        // ffi_admin / ffi_planner see all — just apply status filter
+        // sender roles see all — just apply status filter
         conditions.push(eq(broadcastOrders.status, query.status));
       }
 
