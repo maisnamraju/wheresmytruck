@@ -64,6 +64,13 @@
       "when": 1771837361252,
       "tag": "0008_tough_daredevil",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1771838470921,
+      "tag": "0009_cool_rage",
+      "breakpoints": true
     }
   ]
 }

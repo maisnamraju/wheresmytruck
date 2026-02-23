@@ -17,3 +17,4 @@ export { locationLogs } from './location-logs';
 export { broadcastOrders } from './broadcast-orders';
 export { distributorReceivers } from './distributor-receivers';
 export { deliveryReceipts } from './delivery-receipts';
+export { broadcastQueues } from './broadcast-queues';

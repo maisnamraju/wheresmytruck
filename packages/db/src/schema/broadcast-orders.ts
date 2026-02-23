@@ -39,6 +39,8 @@ export const broadcastOrders = pgTable(
     claimedAt: timestamp('claimed_at'),
     detailsDeadline: timestamp('details_deadline'),
     round: integer('round').notNull().default(1),
+    slotIndex: integer('slot_index'),
+    broadcastQueueId: uuid('broadcast_queue_id'),
     expiresAt: timestamp('expires_at').notNull(),
     createdBy: uuid('created_by')
       .references(() => users.id)
