@@ -19,12 +19,16 @@ import {
   consignmentPlans,
   consignmentPlanItems,
   broadcastOrders,
+  distributorReceivers,
+  deliveryReceipts,
 } from './schema';
 
 async function seed() {
   console.log('Seeding database...');
 
   // Clean existing data (order matters for FK constraints)
+  await db.delete(deliveryReceipts);
+  await db.delete(distributorReceivers);
   await db.delete(broadcastOrders);
   await db.delete(consignmentPlanItems);
   await db.delete(consignmentPlans);
@@ -218,6 +222,13 @@ async function seed() {
     .returning();
 
   console.log('Distributors seeded');
+
+  // --- Distributor-Receiver Mappings ---
+  await db.insert(distributorReceivers).values([
+    { distributorId: distJkt.id, receiverOrgId: distJktOrg.id },
+    { distributorId: distSby.id, receiverOrgId: distJktOrg.id },
+  ]);
+  console.log('Distributor-receiver mappings seeded');
 
   // --- Plants ---
   const [plantCkr, plantJkt] = await db
