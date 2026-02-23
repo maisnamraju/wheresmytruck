@@ -1,7 +1,7 @@
 import { Elysia, t } from 'elysia';
 import { eq, count, and, inArray, sql } from 'drizzle-orm';
 import { db } from '@wmt/db';
-import { products, vehicleTypes, consignmentPlans, consignmentPlanItems, deliveryOrders, broadcastOrders } from '@wmt/db';
+import { products, vehicleTypes, consignmentPlans, consignmentPlanItems, deliveryOrders, broadcastOrders, organizations, trips, deliveryStatuses } from '@wmt/db';
 import { BroadcastOrderStatus, ConsignmentPlanStatus, SENDER_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
@@ -13,6 +13,37 @@ import { optimizeVehicles } from '../services/consignment-optimizer';
 
 export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
   .use(jwtPlugin)
+  .get(
+    '/vendors',
+    async () => {
+      const result = await db.execute(sql`
+        SELECT
+          o.id AS org_id,
+          o.name AS org_name,
+          ROUND(AVG(EXTRACT(EPOCH FROM (ds.completed_at - ds.entrance_mdc_at)) / 3600)::numeric, 1) AS avg_delivery_hours,
+          COUNT(DISTINCT t.id)::int AS completed_trips
+        FROM organizations o
+        LEFT JOIN trips t ON t.transporter_org_id = o.id AND t.status = 'completed'
+        LEFT JOIN delivery_statuses ds ON ds.trip_id = t.id
+          AND ds.current_status = 'completed'
+          AND ds.entrance_mdc_at IS NOT NULL
+          AND ds.completed_at IS NOT NULL
+        WHERE o.type = 'transporter'
+        GROUP BY o.id, o.name
+        ORDER BY avg_delivery_hours ASC NULLS LAST
+      `);
+
+      return result.rows.map((row: any) => ({
+        orgId: row.org_id,
+        orgName: row.org_name,
+        avgDeliveryHours: row.avg_delivery_hours ? Number(row.avg_delivery_hours) : null,
+        completedTrips: row.completed_trips || 0,
+      }));
+    },
+    {
+      role: [...SENDER_ROLES],
+    }
+  )
   .post(
     '/calculate',
     async ({ body, set }) => {
