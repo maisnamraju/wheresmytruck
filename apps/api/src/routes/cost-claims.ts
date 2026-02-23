@@ -6,6 +6,7 @@ import {
   trips,
   deliveryOrders,
 } from '@wmt/db';
+import { UserRole, SENDER_ADMIN_ROLES, ORG_SCOPED_ROLES } from '@frisianflag/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -26,7 +27,7 @@ export const costClaimRoutes = new Elysia({ prefix: '/cost-claims' })
 
       // Vendor scoping: vendor_planner, driver, krani see only their org's claims
       if (
-        ['vendor_planner', 'driver', 'krani'].includes(user.role) &&
+        ORG_SCOPED_ROLES.includes(user.role as UserRole) &&
         user.organizationId
       ) {
         conditions.push(eq(costClaims.vendorOrgId, user.organizationId));
@@ -125,7 +126,7 @@ export const costClaimRoutes = new Elysia({ prefix: '/cost-claims' })
       return claim;
     },
     {
-      role: ['vendor_planner'],
+      role: [UserRole.TRANSPORTER_MANAGER],
       body: t.Object({
         tripId: t.String(),
         deliveryOrderId: t.Optional(t.String()),
@@ -142,7 +143,7 @@ export const costClaimRoutes = new Elysia({ prefix: '/cost-claims' })
       const conditions: any[] = [];
 
       if (
-        ['vendor_planner', 'driver', 'krani'].includes(user.role) &&
+        ORG_SCOPED_ROLES.includes(user.role as UserRole) &&
         user.organizationId
       ) {
         conditions.push(eq(costClaims.vendorOrgId, user.organizationId));
@@ -241,7 +242,7 @@ export const costClaimRoutes = new Elysia({ prefix: '/cost-claims' })
       return updated;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ADMIN_ROLES],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         reviewNotes: t.Optional(t.String()),
@@ -280,7 +281,7 @@ export const costClaimRoutes = new Elysia({ prefix: '/cost-claims' })
       return updated;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ADMIN_ROLES],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         reviewNotes: t.Optional(t.String()),

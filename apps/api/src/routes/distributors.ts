@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { distributors } from '@wmt/db';
+import { SENDER_ADMIN_ROLES } from '@frisianflag/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   buildSearchCondition,
@@ -101,7 +102,7 @@ export const distributorRoutes = new Elysia({ prefix: '/distributors' })
       return dist;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ADMIN_ROLES],
       body: t.Object({
         distributorCode: t.String({ minLength: 1 }),
         name: t.String({ minLength: 1 }),
@@ -135,7 +136,7 @@ export const distributorRoutes = new Elysia({ prefix: '/distributors' })
       return updated;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ADMIN_ROLES],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         distributorCode: t.Optional(t.String({ minLength: 1 })),

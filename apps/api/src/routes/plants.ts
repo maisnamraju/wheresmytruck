@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 import { eq, count, and } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import { plants } from '@wmt/db';
+import { SENDER_ADMIN_ROLES } from '@frisianflag/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   buildSearchCondition,
@@ -98,7 +99,7 @@ export const plantRoutes = new Elysia({ prefix: '/plants' })
       return plant;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ADMIN_ROLES],
       body: t.Object({
         code: t.String({ minLength: 1 }),
         name: t.String({ minLength: 1 }),
@@ -131,7 +132,7 @@ export const plantRoutes = new Elysia({ prefix: '/plants' })
       return updated;
     },
     {
-      role: ['ffi_admin', 'ffi_planner'],
+      role: [...SENDER_ADMIN_ROLES],
       params: t.Object({ id: t.String() }),
       body: t.Object({
         code: t.Optional(t.String({ minLength: 1 })),
