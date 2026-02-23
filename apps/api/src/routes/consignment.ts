@@ -672,7 +672,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
           ),
         );
 
-      if (\!activeEntry) {
+      if (!activeEntry) {
         set.status = 400;
         return { error: 'No active queue entry found for this slot' };
       }
@@ -705,7 +705,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
         .orderBy(broadcastQueues.priority)
         .limit(1);
 
-      if (\!nextEntry) {
+      if (!nextEntry) {
         return { message: 'All vendors exhausted for this slot', slotIndex };
       }
 
@@ -727,7 +727,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
         where: eq(consignmentPlans.id, params.id),
       });
 
-      if (\!plan) {
+      if (!plan) {
         set.status = 404;
         return { error: 'Consignment plan not found' };
       }
@@ -771,7 +771,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
         .values({
           broadcastCode,
           consignmentPlanId: params.id,
-          deliveryOrderId: planDOs[0]?.id || activeEntry.broadcastOrderId\!,
+          deliveryOrderId: planDOs[0]?.id || activeEntry.broadcastOrderId!,
           vehicleTypeId: nextEntry.vehicleTypeId,
           vehicleTypeCode: vehicleType?.code || '',
           vehicleTypeName: vehicleType?.name || '',
@@ -815,7 +815,7 @@ export const consignmentRoutes = new Elysia({ prefix: '/consignment' })
       const plan = await db.query.consignmentPlans.findFirst({
         where: eq(consignmentPlans.id, params.id),
       });
-      if (\!plan) {
+      if (!plan) {
         set.status = 404;
         return { error: 'Consignment plan not found' };
       }
