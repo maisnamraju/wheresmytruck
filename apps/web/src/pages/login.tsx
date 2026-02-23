@@ -63,7 +63,7 @@ export function LoginPage() {
       setDemoLoading(email);
       setError(null);
       await login(email, 'password123');
-      navigate({ to: '/dashboard' });
+      navigate({ to: '/' });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Demo login failed');
     } finally {
@@ -76,7 +76,7 @@ export function LoginPage() {
       setLoading(true);
       setError(null);
       await login(data.email, data.password);
-      navigate({ to: '/dashboard' });
+      navigate({ to: '/' });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
