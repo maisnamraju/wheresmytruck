@@ -1,5 +1,5 @@
 import { Elysia, t } from 'elysia';
-import { eq, and, count, or, ne } from 'drizzle-orm';
+import { eq, and, count, or, ne, sql } from 'drizzle-orm';
 import { db } from '@wmt/db';
 import {
   broadcastOrders,
@@ -10,8 +10,9 @@ import {
   allocations,
   confirmations,
   vehicles,
+  broadcastQueues,
 } from '@wmt/db';
-import { BroadcastOrderStatus, ConsignmentPlanStatus, UserRole, SENDER_ROLES } from '@wmt/shared';
+import { BroadcastOrderStatus, BroadcastQueueStatus, ConsignmentPlanStatus, UserRole, SENDER_ROLES } from '@wmt/shared';
 import { jwtPlugin } from '../middleware/auth';
 import {
   getPaginationOffset,
@@ -257,6 +258,14 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
         .where(eq(broadcastOrders.id, params.id))
         .returning();
 
+
+      // If this broadcast order came from a queue, mark the queue entry as confirmed
+      if (updatedOrder.broadcastQueueId) {
+        await db
+          .update(broadcastQueues)
+          .set({ status: BroadcastQueueStatus.CONFIRMED })
+          .where(eq(broadcastQueues.id, updatedOrder.broadcastQueueId));
+      }
       // Create an allocation record
       const [allocation] = await db
         .insert(allocations)
@@ -308,18 +317,41 @@ export const broadcastOrderRoutes = new Elysia({ prefix: '/broadcast-orders' })
       }
 
       // Check if ALL broadcast orders for this consignment plan are now confirmed
-      const [pendingCount] = await db
+      // For queued dispatches, check the queue status instead
+      const hasQueues = await db
         .select({ count: count() })
-        .from(broadcastOrders)
-        .where(
-          and(
-            eq(broadcastOrders.consignmentPlanId, order.consignmentPlanId),
-            ne(broadcastOrders.status, BroadcastOrderStatus.CONFIRMED),
-          ),
-        );
+        .from(broadcastQueues)
+        .where(eq(broadcastQueues.consignmentPlanId, order.consignmentPlanId));
 
-      if (pendingCount.count === 0) {
-        // All broadcast orders are confirmed — mark the consignment plan as fulfilled
+      let allFulfilled = false;
+
+      if (hasQueues[0].count > 0) {
+        // Queue-based dispatch: check if every slot has a confirmed entry
+        const [pendingOrActive] = await db
+          .select({ count: count() })
+          .from(broadcastQueues)
+          .where(
+            and(
+              eq(broadcastQueues.consignmentPlanId, order.consignmentPlanId),
+              sql`${broadcastQueues.status} IN ('pending', 'active')`,
+            ),
+          );
+        allFulfilled = pendingOrActive.count === 0;
+      } else {
+        // Legacy: all broadcast orders must be confirmed
+        const [pendingCount] = await db
+          .select({ count: count() })
+          .from(broadcastOrders)
+          .where(
+            and(
+              eq(broadcastOrders.consignmentPlanId, order.consignmentPlanId),
+              ne(broadcastOrders.status, BroadcastOrderStatus.CONFIRMED),
+            ),
+          );
+        allFulfilled = pendingCount.count === 0;
+      }
+
+      if (allFulfilled) {
         await db
           .update(consignmentPlans)
           .set({ status: ConsignmentPlanStatus.FULFILLED, updatedAt: new Date() })
