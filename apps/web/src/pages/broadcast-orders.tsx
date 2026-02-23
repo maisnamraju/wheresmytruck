@@ -259,7 +259,7 @@ export function BroadcastOrdersPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      {user?.role === 'vendor_planner' && order.status === 'open' && (
+                      {user?.role === 'transporter_manager' && order.status === 'open' && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -271,7 +271,7 @@ export function BroadcastOrdersPage() {
                           Claim
                         </Button>
                       )}
-                      {user?.role === 'vendor_planner' &&
+                      {user?.role === 'transporter_manager' &&
                         order.status === 'claimed' &&
                         order.claimedByOrgId === user.organizationId && (
                           <Button
@@ -286,7 +286,7 @@ export function BroadcastOrdersPage() {
                           </Button>
                         )}
                       {user?.role &&
-                        ['ffi_admin', 'ffi_planner'].includes(user.role) &&
+                        ['admin', 'sender_manager', 'sender_assistant'].includes(user.role) &&
                         order.status === 'claimed' && (
                           <Button
                             variant="outline"

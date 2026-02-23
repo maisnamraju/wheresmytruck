@@ -45,7 +45,7 @@ interface User {
   name: string;
   email: string;
   role: string;
-  status: string;
+  isActive: boolean;
   organizationId: string | null;
   createdAt: string;
 }
@@ -60,8 +60,9 @@ interface PaginatedResponse {
 const createUserSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
   role: z.string().min(1, 'Role is required'),
+  organizationId: z.string().optional(),
 });
 
 type CreateUserForm = z.infer<typeof createUserSchema>;
@@ -150,16 +151,22 @@ export function UsersPage() {
                     <SelectValue placeholder="Select role" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="SUPER_ADMIN">Super Admin</SelectItem>
-                    <SelectItem value="ADMIN">Admin</SelectItem>
-                    <SelectItem value="DISPATCHER">Dispatcher</SelectItem>
-                    <SelectItem value="DRIVER">Driver</SelectItem>
-                    <SelectItem value="VIEWER">Viewer</SelectItem>
+                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="sender_manager">Sender Manager</SelectItem>
+                    <SelectItem value="sender_assistant">Sender Assistant</SelectItem>
+                    <SelectItem value="transporter_manager">Transporter Manager</SelectItem>
+                    <SelectItem value="transporter_driver">Transporter Driver</SelectItem>
+                    <SelectItem value="receiver_manager">Receiver Manager</SelectItem>
+                    <SelectItem value="receiver_assistant">Receiver Assistant</SelectItem>
                   </SelectContent>
                 </Select>
                 {errors.role && (
                   <p className="text-sm text-red-500">{errors.role.message}</p>
                 )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="organizationId">Organization ID</Label>
+                <Input id="organizationId" {...register('organizationId')} />
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
@@ -221,9 +228,9 @@ export function UsersPage() {
                   </TableCell>
                   <TableCell>
                     <Badge
-                      variant={user.status === 'ACTIVE' ? 'default' : 'secondary'}
+                      variant={user.isActive ? 'default' : 'secondary'}
                     >
-                      {user.status}
+                      {user.isActive ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
                   <TableCell>

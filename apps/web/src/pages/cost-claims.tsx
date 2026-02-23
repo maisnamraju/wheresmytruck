@@ -236,7 +236,7 @@ function ReviewClaimDialog({
 }) {
   const { user } = useAuthStore();
   const [reviewNotes, setReviewNotes] = useState('');
-  const isAdmin = user?.role === 'ffi_admin' || user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'sender_manager';
 
   const handleClose = () => {
     setReviewNotes('');

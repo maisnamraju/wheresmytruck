@@ -139,7 +139,7 @@ export function AllocationsPage() {
   const allocations = data?.data || [];
   const total = data?.total || 0;
   const totalPages = data?.totalPages || 1;
-  const isFFI = user?.role === 'ffi_admin' || user?.role === 'ffi_planner';
+  const isFFI = user?.role === 'admin' || user?.role === 'sender_manager' || user?.role === 'sender_assistant';
 
   return (
     <div className="space-y-6">

@@ -130,6 +130,7 @@ function SubmitPodDialog({
   open: boolean;
   onClose: () => void;
   onSubmit: (data: {
+    deliveryOrderId: string;
     doNumber: string;
     distributorName: string;
     vehiclePlate: string;
@@ -137,12 +138,14 @@ function SubmitPodDialog({
   }) => void;
   isPending: boolean;
 }) {
+  const [deliveryOrderId, setDeliveryOrderId] = useState('');
   const [doNumber, setDoNumber] = useState('');
   const [distributorName, setDistributorName] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [documentKey, setDocumentKey] = useState('');
 
   const handleClose = () => {
+    setDeliveryOrderId('');
     setDoNumber('');
     setDistributorName('');
     setVehiclePlate('');
@@ -151,8 +154,8 @@ function SubmitPodDialog({
   };
 
   const handleSave = () => {
-    if (!doNumber || !vehiclePlate || !documentKey) return;
-    onSubmit({ doNumber, distributorName, vehiclePlate, documentKey });
+    if (!deliveryOrderId || !doNumber || !vehiclePlate || !documentKey) return;
+    onSubmit({ deliveryOrderId, doNumber, distributorName, vehiclePlate, documentKey });
   };
 
   return (
@@ -162,6 +165,14 @@ function SubmitPodDialog({
           <DialogTitle>Submit New POD</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>Delivery Order ID</Label>
+            <Input
+              value={deliveryOrderId}
+              onChange={(e) => setDeliveryOrderId(e.target.value)}
+              placeholder="Delivery order UUID"
+            />
+          </div>
           <div className="space-y-2">
             <Label>DO Number</Label>
             <Input
@@ -201,7 +212,7 @@ function SubmitPodDialog({
           </Button>
           <Button
             onClick={handleSave}
-            disabled={isPending || !doNumber || !vehiclePlate || !documentKey}
+            disabled={isPending || !deliveryOrderId || !doNumber || !vehiclePlate || !documentKey}
           >
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save
@@ -236,7 +247,7 @@ function ViewDocumentDialog({
   const { user } = useAuthStore();
   const [rejectionReason, setRejectionReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
-  const isAdmin = user?.role === 'ffi_admin' || user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'sender_manager' || user?.role === 'sender_assistant' || user?.role === 'receiver_manager';
 
   const handleClose = () => {
     setRejectionReason('');
@@ -422,6 +433,7 @@ export function PodPage() {
   // Submit mutation
   const submitMutation = useMutation({
     mutationFn: (body: {
+      deliveryOrderId: string;
       doNumber: string;
       distributorName: string;
       vehiclePlate: string;
