@@ -25,6 +25,7 @@ import { vehicleTypeRoutes } from './routes/vehicle-types';
 import { consignmentRoutes } from './routes/consignment';
 import { gpsRoutes } from './routes/gps';
 import { broadcastOrderRoutes } from './routes/broadcast-orders';
+import { teamRoutes } from './routes/team';
 import { startAllocationExpiryCron } from './cron/allocation-expiry';
 import { startBroadcastOrderExpiryCron } from './cron/broadcast-order-expiry';
 import { startBroadcastQueueEscalationCron } from './cron/broadcast-queue-escalation';
@@ -61,6 +62,7 @@ const app = new Elysia()
       .use(consignmentRoutes)
       .use(gpsRoutes)
       .use(broadcastOrderRoutes)
+      .use(teamRoutes)
   )
   .onError(({ code, error, set }) => {
     if (code === 'VALIDATION') {
