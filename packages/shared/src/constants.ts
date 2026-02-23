@@ -201,6 +201,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     '/dashboard',
     '/delivery-status',
     '/pod',
+    '/team',
   ],
   [UserRole.RECEIVER_ASSISTANT]: [
     '/delivery-status',
