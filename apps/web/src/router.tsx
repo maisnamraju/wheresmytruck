@@ -22,7 +22,6 @@ import { ConfirmationsPage } from '@/pages/confirmations';
 import DeliveryStatusPage from '@/pages/delivery-status';
 import { PodPage } from '@/pages/pod';
 import { CostClaimsPage } from '@/pages/cost-claims';
-import { PengirimanPage } from '@/pages/pengiriman';
 import { PerencanaanPage } from '@/pages/perencanaan';
 import { OperasionalPage } from '@/pages/operasional';
 import { BroadcastOrdersPage } from '@/pages/broadcast-orders';
@@ -245,43 +244,6 @@ const costClaimsRoute = createRoute({
   },
 });
 
-// Phase 4 routes
-const pengirimanDaratRoute = createRoute({
-  getParentRoute: () => authenticatedRoute,
-  path: '/pengiriman/darat',
-  component: () => <PengirimanPage mode="darat" />,
-  beforeLoad: () => {
-    const { user } = useAuthStore.getState();
-    if (!user || !hasAccess(user.role, '/pengiriman/darat')) {
-      throw redirect({ to: '/forbidden' });
-    }
-  },
-});
-
-const pengirimanLautRoute = createRoute({
-  getParentRoute: () => authenticatedRoute,
-  path: '/pengiriman/laut',
-  component: () => <PengirimanPage mode="laut" />,
-  beforeLoad: () => {
-    const { user } = useAuthStore.getState();
-    if (!user || !hasAccess(user.role, '/pengiriman/laut')) {
-      throw redirect({ to: '/forbidden' });
-    }
-  },
-});
-
-const pengirimanUdaraRoute = createRoute({
-  getParentRoute: () => authenticatedRoute,
-  path: '/pengiriman/udara',
-  component: () => <PengirimanPage mode="udara" />,
-  beforeLoad: () => {
-    const { user } = useAuthStore.getState();
-    if (!user || !hasAccess(user.role, '/pengiriman/udara')) {
-      throw redirect({ to: '/forbidden' });
-    }
-  },
-});
-
 const perencanaanRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: '/perencanaan',
@@ -349,9 +311,6 @@ const routeTree = rootRoute.addChildren([
     deliveryStatusRoute,
     podRoute,
     costClaimsRoute,
-    pengirimanDaratRoute,
-    pengirimanLautRoute,
-    pengirimanUdaraRoute,
     perencanaanRoute,
     broadcastOrdersRoute,
     operasionalRoute,

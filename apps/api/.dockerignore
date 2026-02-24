@@ -1,0 +1,34 @@
+node_modules
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Other apps
+apps/web
+apps/driver
+
+# Build artifacts
+dist
+*.tsbuildinfo
+
+# Test files
+**/*.test.ts
+**/*.spec.ts
+
+# IDE
+.vscode
+.idea
+
+# Docs
+docs
+*.md
+!README.md
+
+# Phase docs
+phase-*
+
+# Claude
+.claude
+CLAUDE.md

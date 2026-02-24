@@ -7,7 +7,8 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "migrate": "bun ../../packages/db/src/migrate.ts"
   },
   "dependencies": {
     "@wmt/db": "workspace:*",

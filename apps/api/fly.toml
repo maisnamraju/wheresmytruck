@@ -1,0 +1,31 @@
+app = 'wmt-api'
+primary_region = 'sin'
+
+[build]
+  dockerfile = "apps/api/Dockerfile"
+  [build.args]
+
+[deploy]
+  release_command = "bun packages/db/src/migrate.ts"
+
+[env]
+  API_PORT = "3001"
+
+[http_service]
+  internal_port = 3001
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    hard_limit = 250
+    soft_limit = 200
+
+[[http_service.checks]]
+  interval = "10s"
+  timeout = "2s"
+  grace_period = "10s"
+  method = "GET"
+  path = "/health"

@@ -19,8 +19,6 @@ import {
   LogOut,
   User,
   Menu,
-  Ship,
-  Plane,
   ClipboardList,
   CheckCircle,
   Activity,
@@ -54,15 +52,6 @@ interface NavItem {
 
 const navigation: NavItem[] = [
   { label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
-  {
-    label: 'Pengiriman',
-    icon: Truck,
-    children: [
-      { label: 'Darat', href: '/pengiriman/darat', icon: Truck },
-      { label: 'Laut', href: '/pengiriman/laut', icon: Ship },
-      { label: 'Udara', href: '/pengiriman/udara', icon: Plane },
-    ],
-  },
   {
     label: 'Pesanan',
     icon: Package,

@@ -146,62 +146,6 @@ export function AllocationsPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Allocation</h1>
         <div className="flex items-center gap-2">
-          {isFFI && (
-            <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline">
-                  <Upload className="mr-2 h-4 w-4" />
-                  Import CSV
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Import Allocations</DialogTitle>
-                  <DialogDescription>
-                    Upload a CSV file to import delivery orders and allocations.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label>CSV File</Label>
-                    <Input ref={fileInputRef} type="file" accept=".csv" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Batch</Label>
-                    <Select value={importBatch} onValueChange={setImportBatch}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="morning">Morning (10:00)</SelectItem>
-                        <SelectItem value="evening">Evening (18:00)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Allocation Date</Label>
-                    <Input
-                      type="date"
-                      value={importDate}
-                      onChange={(e) => setImportDate(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setImportDialogOpen(false)}>
-                    Cancel
-                  </Button>
-                  <Button onClick={handleImport} disabled={importMutation.isPending}>
-                    {importMutation.isPending ? 'Importing...' : 'Import'}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          )}
-          <Button variant="outline" onClick={handleExport}>
-            <Download className="mr-2 h-4 w-4" />
-            CSV OS
-          </Button>
         </div>
       </div>
 

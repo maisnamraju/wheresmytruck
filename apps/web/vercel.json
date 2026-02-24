@@ -1,0 +1,9 @@
+{
+  "framework": "vite",
+  "buildCommand": "cd ../.. && bun install && cd apps/web && bun run build",
+  "installCommand": "echo 'skip'",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

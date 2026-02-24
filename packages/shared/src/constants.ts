@@ -154,9 +154,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   [UserRole.ADMIN]: ['*'],
   [UserRole.SENDER_MANAGER]: [
     '/dashboard',
-    '/pengiriman/darat',
-    '/pengiriman/laut',
-    '/pengiriman/udara',
     '/allocations',
     '/confirmations',
     '/delivery-status',
@@ -174,9 +171,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ],
   [UserRole.SENDER_ASSISTANT]: [
     '/dashboard',
-    '/pengiriman/darat',
-    '/pengiriman/laut',
-    '/pengiriman/udara',
     '/allocations',
     '/confirmations',
     '/delivery-status',
